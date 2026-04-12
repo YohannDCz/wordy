@@ -1,0 +1,390 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+
+import { WordyColors, WordyRadii, contentContainerStyle } from '@/constants/tokens';
+import type { WordFamilyResult } from '@/data/api';
+import { discoverWordFamily, getRandomWords } from '@/data/api';
+
+const PAGE_SIZE = 6;
+
+interface SuggestionCardData {
+  word: string;
+  data: WordFamilyResult | null;
+  loading: boolean;
+}
+
+function SuggestionCard({
+  item,
+  onPress,
+}: {
+  item: SuggestionCardData;
+  onPress: () => void;
+}) {
+  const firstDef = item.data?.definitions?.[0];
+  const defCount = item.data?.definitions?.length ?? 0;
+  const familyCount = item.data?.family?.length ?? 0;
+
+  // Pick up to 3 definitions with different POS types
+  const defs = (() => {
+    const all = item.data?.definitions ?? [];
+    if (all.length <= 3) return all;
+    const seen = new Set<string>();
+    const diverse: typeof all = [];
+    for (const d of all) {
+      if (!seen.has(d.partOfSpeech)) {
+        seen.add(d.partOfSpeech);
+        diverse.push(d);
+        if (diverse.length === 3) break;
+      }
+    }
+    // Fill remaining slots if fewer than 3 unique POS
+    if (diverse.length < 3) {
+      for (const d of all) {
+        if (!diverse.includes(d)) {
+          diverse.push(d);
+          if (diverse.length === 3) break;
+        }
+      }
+    }
+    return diverse;
+  })();
+
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+      <View style={styles.cardHeader}>
+        <Text style={styles.cardWord}>{item.word}</Text>
+        {firstDef && (
+          <View style={styles.cardPosChip}>
+            <Text style={styles.cardPosText}>{firstDef.partOfSpeech}</Text>
+          </View>
+        )}
+      </View>
+      {item.loading ? (
+        <View style={styles.skelContainer}>
+          <View style={styles.skelRow}>
+            <View style={[styles.skelBone, { width: 50, height: 18, borderRadius: 9 }]} />
+            <View style={[styles.skelBone, { width: '70%', height: 14 }]} />
+          </View>
+          <View style={styles.skelRow}>
+            <View style={[styles.skelBone, { width: 50, height: 18, borderRadius: 9 }]} />
+            <View style={[styles.skelBone, { width: '60%', height: 14 }]} />
+          </View>
+          <View style={styles.skelRow}>
+            <View style={[styles.skelBone, { width: 50, height: 18, borderRadius: 9 }]} />
+            <View style={[styles.skelBone, { width: '50%', height: 14 }]} />
+          </View>
+          <View style={[styles.skelMetaRow]}>
+            <View style={[styles.skelBone, { width: 60, height: 12 }]} />
+            <View style={[styles.skelBone, { width: 60, height: 12 }]} />
+          </View>
+        </View>
+      ) : defs.length > 0 ? (
+        <>
+          {defs.map((def, i) => (
+            <View key={i} style={styles.cardDefRow}>
+              <View style={styles.cardDefPosChip}>
+                <Text style={styles.cardDefPosText}>{def.partOfSpeech}</Text>
+              </View>
+              <Text style={styles.cardDef} numberOfLines={2}>
+                {def.definition}
+              </Text>
+            </View>
+          ))}
+          <View style={styles.cardMeta}>
+            {item.data?.phonetic && (
+              <Text style={styles.cardPhonetic}>{item.data.phonetic}</Text>
+            )}
+            <View style={styles.cardCounts}>
+              <Text style={styles.cardCountText}>{defCount} def{defCount !== 1 ? 's' : ''}</Text>
+              <Text style={styles.cardCountDot}>·</Text>
+              <Text style={styles.cardCountText}>{familyCount} related</Text>
+            </View>
+          </View>
+        </>
+      ) : (
+        <Text style={styles.cardDef}>No definition available</Text>
+      )}
+    </Pressable>
+  );
+}
+
+export default function SearchScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const inputRef = useRef<TextInput>(null);
+  const [query, setQuery] = useState('');
+  const [cards, setCards] = useState<SuggestionCardData[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const usedWords = useRef<Set<string>>(new Set());
+
+  // Fetch definitions for a batch of words
+  const fetchBatch = useCallback((words: string[]) => {
+    const newCards: SuggestionCardData[] = words.map((w) => ({
+      word: w,
+      data: null,
+      loading: true,
+    }));
+
+    setCards((prev) => [...prev, ...newCards]);
+
+    words.forEach((word) => {
+      discoverWordFamily(word).then((data) => {
+        setCards((prev) =>
+          prev.map((c) => (c.word === word ? { ...c, data, loading: false } : c)),
+        );
+      });
+    });
+  }, []);
+
+  // Load a page of unique random words
+  const loadMore = useCallback(() => {
+    if (loadingMore) return;
+    setLoadingMore(true);
+
+    // Get random words that haven't been used yet
+    let attempts = 0;
+    const batch: string[] = [];
+    while (batch.length < PAGE_SIZE && attempts < 100) {
+      const [word] = getRandomWords(1);
+      if (!usedWords.current.has(word)) {
+        usedWords.current.add(word);
+        batch.push(word);
+      }
+      attempts++;
+    }
+
+    if (batch.length > 0) {
+      fetchBatch(batch);
+    }
+    setLoadingMore(false);
+  }, [fetchBatch, loadingMore]);
+
+  // Initial load
+  useEffect(() => {
+    loadMore();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleSearch = (word?: string) => {
+    const q = (word ?? query).trim().toLowerCase();
+    if (q.length > 0) {
+      router.push(`/details?q=${encodeURIComponent(q)}`);
+    }
+  };
+
+  const renderItem = useCallback(
+    ({ item }: { item: SuggestionCardData }) => (
+      <SuggestionCard item={item} onPress={() => handleSearch(item.word)} />
+    ),
+    [], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const keyExtractor = useCallback((item: SuggestionCardData) => item.word, []);
+
+  const ListHeader = (
+    <View style={styles.header}>
+      <Text style={styles.title}>Search</Text>
+
+      <Pressable
+        onPress={() => inputRef.current?.focus()}
+        style={styles.searchBar}>
+        <Text style={styles.searchIcon}>{'🔍'}</Text>
+        <TextInput
+          ref={inputRef}
+          value={query}
+          onChangeText={setQuery}
+          onSubmitEditing={() => handleSearch()}
+          placeholder="Look up a word..."
+          placeholderTextColor={WordyColors.neutral[300]}
+          style={styles.searchInput}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoFocus
+          returnKeyType="search"
+        />
+        {query.length > 0 && (
+          <Pressable onPress={() => setQuery('')}>
+            <Text style={styles.clearBtn}>✕</Text>
+          </Pressable>
+        )}
+      </Pressable>
+
+      <Text style={styles.sectionLabel}>SUGGESTIONS</Text>
+    </View>
+  );
+
+  const ItemSeparator = () => <View style={{ height: 12 }} />;
+
+  const ListFooter = loadingMore ? (
+    <ActivityIndicator
+      size="small"
+      color={WordyColors.primary[500]}
+      style={{ paddingVertical: 20 }}
+    />
+  ) : null;
+
+  return (
+    <FlatList
+      data={cards}
+      renderItem={renderItem}
+      keyExtractor={keyExtractor}
+      ListHeaderComponent={ListHeader}
+      ListFooterComponent={ListFooter}
+      ItemSeparatorComponent={ItemSeparator}
+      onEndReached={loadMore}
+      onEndReachedThreshold={0.3}
+      style={styles.scroll}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 40 },
+      ]}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: { flex: 1, backgroundColor: WordyColors.bg },
+  content: contentContainerStyle,
+  header: {
+    gap: 16,
+    marginBottom: 16,
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: WordyColors.neutral[900],
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: WordyColors.white,
+    borderRadius: WordyRadii.lg,
+    borderWidth: 2,
+    borderColor: WordyColors.neutral[200],
+    paddingLeft: 16,
+    paddingRight: 12,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  searchIcon: { fontSize: 18 },
+  searchInput: {
+    flex: 1,
+    fontSize: 16,
+    color: WordyColors.neutral[900],
+    ...Platform.select({ web: { outlineStyle: 'none' } as any }),
+  },
+  clearBtn: {
+    fontSize: 16,
+    color: WordyColors.neutral[300],
+    padding: 4,
+  },
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 1,
+    color: WordyColors.neutral[500],
+  },
+  card: {
+    backgroundColor: WordyColors.white,
+    borderRadius: WordyRadii.lg,
+    borderWidth: 1,
+    borderColor: WordyColors.neutral[200],
+    padding: 16,
+    gap: 6,
+  },
+  cardPressed: {
+    backgroundColor: WordyColors.neutral[50],
+    transform: [{ scale: 0.98 }],
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cardWord: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: WordyColors.neutral[900],
+    textTransform: 'capitalize',
+  },
+  cardPosChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: WordyRadii.full,
+    backgroundColor: WordyColors.primary[50],
+  },
+  cardPosText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: WordyColors.primary[600],
+    textTransform: 'capitalize',
+  },
+  cardDefRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  cardDefPosChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: WordyRadii.full,
+    backgroundColor: WordyColors.neutral[100],
+    marginTop: 2,
+  },
+  cardDefPosText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: WordyColors.neutral[500],
+    textTransform: 'capitalize',
+  },
+  cardDef: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    color: WordyColors.neutral[600],
+  },
+  cardMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
+  },
+  cardPhonetic: {
+    fontSize: 12,
+    color: WordyColors.neutral[400],
+  },
+  cardCounts: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  cardCountText: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: WordyColors.neutral[400],
+  },
+  cardCountDot: {
+    fontSize: 11,
+    color: WordyColors.neutral[300],
+  },
+  skelContainer: { gap: 8 },
+  skelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  skelMetaRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 4 },
+  skelBone: {
+    backgroundColor: WordyColors.neutral[100],
+    borderRadius: 6,
+    height: 14,
+  },
+});

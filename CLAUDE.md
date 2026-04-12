@@ -1,0 +1,1 @@
+The app is written in React Native.
