@@ -1,0 +1,198 @@
+/* ============================================================
+   WORDY — Colors & Type (web reference stylesheet)
+   Source of truth: src/constants/tokens.ts
+   A playful word-morphology explorer. Warm, friendly, colorful.
+
+   NOTE: This file is a CSS mirror of the design tokens, kept for
+   reference and any web surface. The React Native app reads from
+   src/constants/tokens.ts — keep the two in sync.
+   ============================================================ */
+
+/* Inter is Wordy's type choice (system sans-serif fallback).
+   Self-hosted from the variable fonts in fonts/. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../fonts/Inter-VariableFont_opsz_wght.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../fonts/Inter-Italic-VariableFont_opsz_wght.ttf') format('truetype');
+}
+
+:root {
+  /* ---------- PRIMARY · Orange ----------
+     Brand color. Verbs, CTAs, logo, root-word highlights. */
+  --primary-50: #FFF7ED;   /* verb tag bg, root highlight bg */
+  --primary-100: #FFEDD5;  /* hover states */
+  --primary-200: #FED7AA;
+  --primary-300: #FDBA74;  /* tag + suggestion-chip borders */
+  --primary-400: #FB923C;  /* focus border, number badge bg */
+  --primary-500: #F97316;  /* logo, Go button, root highlight */
+  --primary-600: #EA580C;  /* tag text, number text */
+  --primary-700: #C2410C;  /* active / pressed */
+  --primary-800: #9A3412;
+
+  /* ---------- ACCENT · Blue ----------
+     "Standard" words, section labels, adjective context. */
+  --accent-50: #EFF6FF;
+  --accent-100: #DBEAFE;
+  --accent-200: #BFDBFE;
+  --accent-300: #93C5FD;
+  --accent-400: #60A5FA;
+  --accent-500: #3B82F6;
+  --accent-600: #2563EB;
+  --accent-700: #1D4ED8;
+
+  /* ---------- POS / semantic hues ----------
+     One hue per part-of-speech chip. */
+  --green-50: #F0FDF4;   /* verb POS, suffix chips */
+  --green-100: #DCFCE7;
+  --green-300: #86EFAC;
+  --green-500: #22C55E;
+  --green-600: #16A34A;
+
+  --purple-50: #FAF5FF;  /* adjective POS */
+  --purple-100: #F3E8FF;
+  --purple-300: #D8B4FE;
+  --purple-500: #A855F7;
+  --purple-600: #9333EA;
+
+  --rose-50: #FFF1F2;    /* adverb POS, favorites (heart) */
+  --rose-100: #FFE4E6;
+  --rose-300: #FDA4AF;
+  --rose-500: #F43F5E;
+  --rose-600: #E11D48;
+
+  --teal-50: #F0FDFA;    /* usage hint chips, compound family */
+  --teal-100: #CCFBF1;
+  --teal-300: #5EEAD4;
+  --teal-500: #14B8A6;
+  --teal-600: #0D9488;
+
+  --amber-50: #FFFBEB;   /* phrasal family */
+  --amber-100: #FEF3C7;
+  --amber-300: #FCD34D;
+  --amber-500: #F59E0B;
+  --amber-600: #D97706;
+
+  /* ---------- NEUTRALS · Slate (complete ramp) ---------- */
+  --neutral-50: #F8FAFC;   /* example row bg */
+  --neutral-100: #F1F5F9;  /* dividers, related-chip bg */
+  --neutral-200: #E2E8F0;  /* card borders, search border */
+  --neutral-300: #CBD5E1;  /* placeholder text, plus signs */
+  --neutral-400: #94A3B8;
+  --neutral-500: #64748B;  /* secondary text, labels */
+  --neutral-600: #475569;
+  --neutral-700: #334155;  /* body text, chip text */
+  --neutral-800: #1E293B;
+  --neutral-900: #0F172A;  /* headings */
+
+  /* ---------- SURFACES ---------- */
+  --bg: #FFFBF5;     /* warm off-white page background */
+  --white: #FFFFFF;  /* cards, search bar */
+
+  /* ---------- SEMANTIC ALIASES ---------- */
+  --fg1: var(--neutral-900);  /* headings */
+  --fg2: var(--neutral-700);  /* body */
+  --fg3: var(--neutral-500);  /* secondary / labels */
+  --fg4: var(--neutral-300);  /* placeholder / disabled */
+  --brand: var(--primary-500);
+  --brand-ink: var(--primary-600);
+  --link: var(--accent-600);
+  --card-bg: var(--white);
+  --card-border: var(--neutral-200);
+  --divider: var(--neutral-100);
+
+  /* ---------- TYPE ---------- */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+
+  /* ---------- RADII ---------- */
+  --radius-sm: 6px;     /* number badges */
+  --radius-md: 12px;    /* Go button, small search bar, example rows */
+  --radius-lg: 16px;    /* cards, definition box */
+  --radius-xl: 20px;    /* WordCard, logo */
+  --radius-2xl: 28px;
+  --radius-full: 9999px; /* pills, chips */
+
+  /* ---------- SPACING (4px base) ---------- */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 20px;
+  --space-2xl: 24px;
+  --space-3xl: 32px;
+  --space-4xl: 40px;
+  --space-5xl: 48px;
+  --space-6xl: 64px;
+
+  /* ---------- SHADOWS ---------- */
+  --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.06);     /* WordCard */
+  --shadow-soft: 0 2px 8px rgba(0, 0, 0, 0.04);      /* SearchBar */
+  --shadow-logo: 0 8px 24px rgba(249, 115, 22, 0.3); /* Home logo glow */
+
+  /* ---------- LAYOUT ---------- */
+  --content-max: 680px; /* centered content column */
+}
+
+/* ============================================================
+   SEMANTIC TYPE STYLES
+   Sizes mirror the app's StyleSheet definitions.
+   ============================================================ */
+
+.wy-display {          /* app name, word detail heading */
+  font-family: var(--font-sans);
+  font-size: 36px; line-height: 44px;
+  font-weight: 700; color: var(--fg1);
+  letter-spacing: -0.02em;
+}
+.wy-h1 {
+  font-family: var(--font-sans);
+  font-size: 28px; line-height: 36px;
+  font-weight: 700; color: var(--fg1);
+  letter-spacing: -0.01em;
+}
+.wy-h2 {               /* screen titles */
+  font-family: var(--font-sans);
+  font-size: 22px; line-height: 28px;
+  font-weight: 600; color: var(--fg1);
+}
+.wy-h3 {               /* nav titles, section headings */
+  font-family: var(--font-sans);
+  font-size: 18px; line-height: 24px;
+  font-weight: 600; color: var(--fg1);
+}
+.wy-body-lg {          /* search placeholder, tagline */
+  font-family: var(--font-sans);
+  font-size: 16px; line-height: 24px;
+  font-weight: 400; color: var(--fg2);
+}
+.wy-body {             /* result count, pronunciation */
+  font-family: var(--font-sans);
+  font-size: 14px; line-height: 20px;
+  font-weight: 400; color: var(--fg2);
+}
+.wy-caption {          /* tag chip text */
+  font-family: var(--font-sans);
+  font-size: 12px; line-height: 16px;
+  font-weight: 500; color: var(--fg3);
+}
+.wy-micro {            /* DEFINITIONS, EXAMPLES section headers */
+  font-family: var(--font-sans);
+  font-size: 11px; line-height: 14px;
+  font-weight: 600; letter-spacing: 0.09em;
+  text-transform: uppercase; color: var(--fg3);
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg2);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}

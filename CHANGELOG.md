@@ -1,5 +1,20 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **Related-words API reliability / empty Search cards** — `discoverWordFamily` probed ~237 candidate words per lookup, and the Search tab fired ~1,400 simultaneous requests at the dictionary API, triggering rate-limiting (HTTP 429). Requests failed silently, so the first Search cards rendered empty or with a wrong "related" count. The fetch layer now caps app-wide concurrency (6), retries transient failures with exponential backoff, and caches/de-duplicates lookups by word — so cards populate reliably and the "related" count stays consistent between the Search card and the detail page.
+
+## [0.2.0] - 2026-04-12
+
+### Removed
+- Word of the Day card from the Home tab — simplified to hero with search bar and word suggestions
+
+### Changed
+- Home tab now centers the hero content with a cleaner, focused layout
+
+---
+
 ## [0.1.0] - 2026-04-12
 
 ### Added

@@ -8,7 +8,7 @@ A word morphology explorer built with React Native and Expo SDK 55. Discover wor
 - **Dual API Sources** — definitions from Free Dictionary API and Urban Dictionary, ranked by relevance
 - **Morphology Breakdown** — visual prefix + root + suffix decomposition for related words
 - **Favorites** — save words for quick access with persistent local storage
-- **Word of the Day** — daily featured word with definitions and family count
+- **Home Hero** — centered branding with search shortcut and random word suggestions
 - **Infinite Scroll** — paginated word suggestions on the Search tab
 - **POS Filtering** — filter definitions and family members by part of speech
 - **Audio Pronunciation** — listen to word pronunciations when available

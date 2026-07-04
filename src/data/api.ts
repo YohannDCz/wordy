@@ -35,71 +35,172 @@ export interface SearchResults {
   urban: UrbanDefinition[];
 }
 
+// ─── Network reliability layer ─────────────────────
+//
+// Word-family discovery probes ~200 candidate words per lookup, and the Search
+// tab fires several lookups at once. Hitting the dictionary API with hundreds
+// of simultaneous requests gets the client rate-limited (HTTP 429), the
+// requests fail, and cards render empty or with the wrong "related" count.
+//
+// To keep results reliable we:
+//   1. cap app-wide concurrency with a shared limiter (a few in flight at once);
+//   2. retry transient failures (429 / 5xx / network) with exponential backoff;
+//   3. cache + de-duplicate lookups by word, so a word is fetched at most once
+//      and every screen that asks for it sees the same answer.
+
+/** Minimal promise concurrency limiter (queues work past `max` in flight). */
+function createLimiter(max: number) {
+  let active = 0;
+  const queue: (() => void)[] = [];
+  const pump = () => {
+    while (active < max && queue.length > 0) {
+      active++;
+      queue.shift()!();
+    }
+  };
+  return function limit<T>(fn: () => Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      queue.push(() => {
+        fn().then(resolve, reject).finally(() => {
+          active--;
+          pump();
+        });
+      });
+      pump();
+    });
+  };
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Fetch with retry/backoff. Throws on transient failure so it isn't cached. */
+async function fetchReliable(url: string, retries = 3): Promise<Response> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    if (attempt > 0) await sleep(300 * 2 ** (attempt - 1) + Math.random() * 200);
+    try {
+      const res = await fetch(url);
+      // 429 / 5xx are transient — retry, then give up by throwing.
+      if (res.status === 429 || res.status >= 500) {
+        lastErr = new Error(`HTTP ${res.status}`);
+        continue;
+      }
+      return res;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr ?? new Error('request failed');
+}
+
 // ─── Free Dictionary API ───────────────────────────
 
 const DICT_BASE = 'https://api.dictionaryapi.dev/api/v2/entries/en';
 
-export async function fetchDictionary(word: string): Promise<DictionaryResult | null> {
-  try {
-    const res = await fetch(`${DICT_BASE}/${encodeURIComponent(word)}`);
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!Array.isArray(data) || data.length === 0) return null;
+// Shared across the whole app so total concurrency stays bounded no matter how
+// many cards/screens are fetching at once.
+const dictLimit = createLimiter(6);
+const dictCache = new Map<string, DictionaryResult | null>(); // resolved (incl. legit 404 → null)
+const dictInflight = new Map<string, Promise<DictionaryResult | null>>();
 
-    const entry = data[0];
-    const phonetic =
-      entry.phonetic ??
-      entry.phonetics?.find((p: any) => p.text)?.text ??
-      undefined;
-    const audioUrl =
-      entry.phonetics?.find((p: any) => p.audio && p.audio.length > 0)?.audio ??
-      undefined;
+async function requestDictionary(word: string): Promise<DictionaryResult | null> {
+  const res = await fetchReliable(`${DICT_BASE}/${encodeURIComponent(word)}`);
+  if (res.status === 404) return null; // genuinely not a word — cache this
+  if (!res.ok) throw new Error(`HTTP ${res.status}`); // transient — don't cache
+  const data = await res.json();
+  if (!Array.isArray(data) || data.length === 0) return null;
 
-    return {
-      word: entry.word,
-      phonetic,
-      audioUrl,
-      meanings: (entry.meanings ?? []).map((m: any) => ({
-        partOfSpeech: m.partOfSpeech,
-        definitions: (m.definitions ?? []).map((d: any) => ({
-          definition: d.definition,
-          example: d.example,
-          synonyms: d.synonyms ?? [],
-          antonyms: d.antonyms ?? [],
-        })),
+  const entry = data[0];
+  const phonetic =
+    entry.phonetic ??
+    entry.phonetics?.find((p: any) => p.text)?.text ??
+    undefined;
+  const audioUrl =
+    entry.phonetics?.find((p: any) => p.audio && p.audio.length > 0)?.audio ??
+    undefined;
+
+  return {
+    word: entry.word,
+    phonetic,
+    audioUrl,
+    meanings: (entry.meanings ?? []).map((m: any) => ({
+      partOfSpeech: m.partOfSpeech,
+      definitions: (m.definitions ?? []).map((d: any) => ({
+        definition: d.definition,
+        example: d.example,
+        synonyms: d.synonyms ?? [],
+        antonyms: d.antonyms ?? [],
       })),
-    };
-  } catch {
-    return null;
-  }
+    })),
+  };
+}
+
+export function fetchDictionary(word: string): Promise<DictionaryResult | null> {
+  const key = word.toLowerCase();
+  if (dictCache.has(key)) return Promise.resolve(dictCache.get(key)!);
+  const inflight = dictInflight.get(key);
+  if (inflight) return inflight;
+
+  const p = dictLimit(() => requestDictionary(word))
+    .then((val) => {
+      dictCache.set(key, val); // cache success (incl. legit "not found")
+      dictInflight.delete(key);
+      return val;
+    })
+    .catch(() => {
+      dictInflight.delete(key); // transient failure: leave uncached so it can retry
+      return null;
+    });
+  dictInflight.set(key, p);
+  return p;
 }
 
 // ─── Urban Dictionary API ──────────────────────────
 
 const URBAN_BASE = 'https://api.urbandictionary.com/v0/define';
 
-export async function fetchUrban(word: string): Promise<UrbanDefinition[]> {
-  try {
-    const res = await fetch(`${URBAN_BASE}?term=${encodeURIComponent(word)}`);
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (!Array.isArray(data.list)) return [];
+const urbanLimit = createLimiter(6);
+const urbanCache = new Map<string, UrbanDefinition[]>();
+const urbanInflight = new Map<string, Promise<UrbanDefinition[]>>();
 
-    return data.list
-      .sort((a: any, b: any) => b.thumbs_up - a.thumbs_up)
-      .slice(0, 5)
-      .map((item: any) => ({
-        word: item.word,
-        definition: item.definition.replace(/\[|\]/g, ''),
-        example: item.example.replace(/\[|\]/g, ''),
-        author: item.author,
-        thumbsUp: item.thumbs_up,
-        thumbsDown: item.thumbs_down,
-        permalink: item.permalink,
-      }));
-  } catch {
-    return [];
-  }
+async function requestUrban(word: string): Promise<UrbanDefinition[]> {
+  const res = await fetchReliable(`${URBAN_BASE}?term=${encodeURIComponent(word)}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  if (!Array.isArray(data.list)) return [];
+
+  return data.list
+    .sort((a: any, b: any) => b.thumbs_up - a.thumbs_up)
+    .slice(0, 5)
+    .map((item: any) => ({
+      word: item.word,
+      definition: item.definition.replace(/\[|\]/g, ''),
+      example: item.example.replace(/\[|\]/g, ''),
+      author: item.author,
+      thumbsUp: item.thumbs_up,
+      thumbsDown: item.thumbs_down,
+      permalink: item.permalink,
+    }));
+}
+
+export function fetchUrban(word: string): Promise<UrbanDefinition[]> {
+  const key = word.toLowerCase();
+  if (urbanCache.has(key)) return Promise.resolve(urbanCache.get(key)!);
+  const inflight = urbanInflight.get(key);
+  if (inflight) return inflight;
+
+  const p = urbanLimit(() => requestUrban(word))
+    .then((val) => {
+      urbanCache.set(key, val);
+      urbanInflight.delete(key);
+      return val;
+    })
+    .catch(() => {
+      urbanInflight.delete(key);
+      return [];
+    });
+  urbanInflight.set(key, p);
+  return p;
 }
 
 // ─── Word Family Discovery ─────────────────────────
@@ -410,10 +511,13 @@ export async function discoverWordFamily(word: string): Promise<WordFamilyResult
   const compoundCandidates = generateCompoundCandidates(root).filter((c) => c.word !== word);
   const phrasalCandidates = generatePhrasalCandidates(root).filter((c) => c.word !== word);
 
+  // Cap each family so a prolific root stops early (the validator breaks once it
+  // hits the limit) — bounds latency and request volume; the UI only shows a few
+  // per type by default anyway.
   const [affixFamily, compoundFamily, phrasalFamily] = await Promise.all([
-    validateCandidates(affixCandidates, root, Infinity, 'derived'),
-    validateCandidates(compoundCandidates, root, Infinity, 'compound'),
-    validateCandidates(phrasalCandidates, root, Infinity, 'phrasal'),
+    validateCandidates(affixCandidates, root, 20, 'derived'),
+    validateCandidates(compoundCandidates, root, 20, 'compound'),
+    validateCandidates(phrasalCandidates, root, 12, 'phrasal'),
   ]);
 
   // Deduplicate across all groups

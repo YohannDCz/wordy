@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -11,8 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
 import { WordyColors, WordyRadii, contentContainerStyle } from '@/constants/tokens';
-import type { WordFamilyResult } from '@/data/api';
-import { discoverWordFamily, getRandomWords, getWordOfTheDay } from '@/data/api';
+import { getRandomWords } from '@/data/api';
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -20,16 +19,6 @@ export default function HomeScreen() {
   const { width } = useWindowDimensions();
   const maxChips = Math.min(8, Math.max(3, Math.floor((Math.min(width, 680) - 48) / 100)));
   const randomWords = useMemo(() => getRandomWords(maxChips), [maxChips]);
-  const wotd = useMemo(() => getWordOfTheDay(), []);
-  const [wotdData, setWotdData] = useState<WordFamilyResult | null>(null);
-  const [wotdLoading, setWotdLoading] = useState(true);
-
-  useEffect(() => {
-    discoverWordFamily(wotd).then((data) => {
-      setWotdData(data);
-      setWotdLoading(false);
-    });
-  }, [wotd]);
 
   const handleSearch = (word: string) => {
     router.push(`/details?q=${encodeURIComponent(word)}`);
@@ -69,60 +58,6 @@ export default function HomeScreen() {
           ))}
         </View>
       </View>
-
-      {/* Word of the Day card below suggestions */}
-      <Pressable onPress={() => handleSearch(wotd)} style={styles.wotdCard}>
-        <View style={styles.wotdGradient} />
-        <Text style={styles.wotdLabel}>WORD OF THE DAY</Text>
-        {wotdLoading ? (
-          <View style={styles.wotdSkelContainer}>
-            <View style={styles.wotdSkelRow}>
-              <View style={[styles.wotdSkelBone, { width: 140, height: 28 }]} />
-              <View style={[styles.wotdSkelBone, { width: 50, height: 20, borderRadius: 10 }]} />
-            </View>
-            <View style={[styles.wotdSkelBone, { width: 80, height: 14 }]} />
-            <View style={[styles.wotdSkelBone, { width: '90%', height: 14 }]} />
-            <View style={[styles.wotdSkelBone, { width: '70%', height: 14 }]} />
-            <View style={[styles.wotdSkelBone, { width: '60%', height: 14 }]} />
-          </View>
-        ) : (
-          <>
-            <View style={styles.wotdTitleRow}>
-              <Text style={styles.wotdWord}>{wotd}</Text>
-              {wotdData?.definitions?.[0] && (
-                <View style={styles.wotdPosChip}>
-                  <Text style={styles.wotdPosText}>
-                    {wotdData.definitions[0].partOfSpeech}
-                  </Text>
-                </View>
-              )}
-            </View>
-            {wotdData?.phonetic && (
-              <Text style={styles.wotdPhonetic}>{wotdData.phonetic}</Text>
-            )}
-            {wotdData?.definitions?.slice(0, 3).map((def, i) => (
-              <View key={i} style={styles.wotdDefRow}>
-                <View style={styles.wotdDefPosChip}>
-                  <Text style={styles.wotdDefPosText}>{def.partOfSpeech}</Text>
-                </View>
-                <Text style={styles.wotdDef} numberOfLines={2}>
-                  {def.definition}
-                </Text>
-              </View>
-            ))}
-            <View style={styles.wotdMeta}>
-              <Text style={styles.wotdMetaText}>
-                {wotdData?.definitions?.length ?? 0} def{(wotdData?.definitions?.length ?? 0) !== 1 ? 's' : ''}
-              </Text>
-              <Text style={styles.wotdMetaDot}>·</Text>
-              <Text style={styles.wotdMetaText}>
-                {wotdData?.family?.length ?? 0} related
-              </Text>
-            </View>
-            <Text style={styles.wotdExplore}>Tap to explore →</Text>
-          </>
-        )}
-      </Pressable>
     </ScrollView>
   );
 }
@@ -200,110 +135,4 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.05 }],
   },
   suggestText: { fontSize: 15, fontWeight: '500', color: WordyColors.primary[600] },
-  wotdCard: {
-    backgroundColor: WordyColors.neutral[800],
-    borderRadius: WordyRadii.lg,
-    padding: 24,
-    marginTop: 40,
-    overflow: 'hidden',
-    position: 'relative',
-    maxWidth: 480,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  wotdGradient: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 80,
-    backgroundColor: WordyColors.neutral[700],
-    opacity: 0.3,
-  },
-  wotdLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 1,
-    color: 'rgba(255,255,255,0.7)',
-  },
-  wotdTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 8,
-  },
-  wotdWord: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  wotdPhonetic: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.7)',
-  },
-  wotdPosChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: WordyRadii.full,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-  },
-  wotdPosText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#fff',
-    textTransform: 'capitalize',
-  },
-  wotdDefRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    marginTop: 8,
-  },
-  wotdDefPosChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: WordyRadii.full,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    marginTop: 2,
-  },
-  wotdDefPosText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.8)',
-    textTransform: 'capitalize',
-  },
-  wotdDef: {
-    flex: 1,
-    fontSize: 14,
-    lineHeight: 20,
-    color: 'rgba(255,255,255,0.9)',
-  },
-  wotdMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 10,
-  },
-  wotdMetaText: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: 'rgba(255,255,255,0.5)',
-  },
-  wotdMetaDot: {
-    fontSize: 11,
-    color: 'rgba(255,255,255,0.3)',
-  },
-  wotdExplore: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.8)',
-    marginTop: 12,
-  },
-  wotdSkelContainer: { gap: 10, marginTop: 8 },
-  wotdSkelRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  wotdSkelBone: {
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    borderRadius: 6,
-    height: 14,
-  },
 });
