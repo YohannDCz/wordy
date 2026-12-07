@@ -71,6 +71,11 @@ interface MemberRow {
   nature: FamilyType | null;
   morphology: string | null;
   gloss: string | null;
+  letters: number;
+  syllables: number | null;
+  is_slang: number;
+  is_informal: number;
+  is_elevated: number;
 }
 
 const ENTRY_COLUMNS = `id, word, pos, etym_n, etymology, ipa_us, ipa_uk, audio_url, enpr, phonemes, hyphenation, letters,
@@ -349,7 +354,8 @@ async function buildFamily(db: DictionaryDb, root: string, word: string): Promis
   // Details for every target that has its own entry (others are skipped, as in ./api).
   const rows = await selectIn<MemberRow>(
     db,
-    (m) => `SELECT e.word, e.pos, e.ipa_us, e.ipa_uk, e.nature, e.morphology,
+    (m) => `SELECT e.word, e.pos, e.ipa_us, e.ipa_uk, e.nature, e.morphology, e.letters, e.syllables,
+              e.is_slang, e.is_informal, e.is_elevated,
               (SELECT gloss FROM senses s WHERE s.entry_id = e.id ORDER BY n LIMIT 1) AS gloss
             FROM entries e WHERE e.word IN (${m}) ORDER BY e.id`,
     targets,
@@ -399,10 +405,21 @@ async function buildFamily(db: DictionaryDb, root: string, word: string): Promis
       partOfSpeech: row.pos,
       category: 'standard' as WordCategory,
       familyType,
+      letters: row.letters,
+      syllables: row.syllables ?? undefined,
+      levels: levelsOf(row),
     });
   }
   const typeOrder: FamilyType[] = ['derived', 'compound', 'phrasal'];
   return family.sort((a, b) => typeOrder.indexOf(a.familyType) - typeOrder.indexOf(b.familyType));
+}
+
+function levelsOf(row: { is_elevated: number; is_informal: number; is_slang: number }): WordLevel[] {
+  const levels: WordLevel[] = [];
+  if (row.is_elevated) levels.push('elevated');
+  if (row.is_informal) levels.push('informal');
+  if (row.is_slang) levels.push('slang');
+  return levels;
 }
 
 const countLetters = (word: string) => word.replace(/[^\p{L}]/gu, '').length;
@@ -514,10 +531,11 @@ async function buildDetails(
     }
   }
 
-  const levels: WordLevel[] = [];
-  if (own.some((e) => e.is_elevated)) levels.push('elevated');
-  if (own.some((e) => e.is_informal)) levels.push('informal');
-  if (own.some((e) => e.is_slang)) levels.push('slang');
+  const levels = levelsOf({
+    is_elevated: Number(own.some((e) => e.is_elevated)),
+    is_informal: Number(own.some((e) => e.is_informal)),
+    is_slang: Number(own.some((e) => e.is_slang)),
+  });
   const pick = <K extends keyof EntryRow>(key: K) => own.find((e) => e[key] != null)?.[key] ?? undefined;
   const formed = own.find((e) => e.nature && e.morphology);
   return {

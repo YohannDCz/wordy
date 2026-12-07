@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 
 import { WordyColors, WordyRadii, contentContainerStyle } from '@/constants/tokens';
 import { getRandomWords } from '@/data/api';
+import { useOpenWord } from '@/hooks/use-wide-layout';
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -21,9 +22,7 @@ export default function HomeScreen() {
   const maxChips = Math.min(8, Math.max(3, Math.floor((Math.min(width, 680) - 48) / 100)));
   const randomWords = useMemo(() => getRandomWords(maxChips), [maxChips]);
 
-  const handleSearch = (word: string) => {
-    router.push(`/details?q=${encodeURIComponent(word)}`);
-  };
+  const handleSearch = useOpenWord();
 
   return (
     <ScrollView
@@ -147,7 +146,7 @@ const styles = StyleSheet.create({
   },
   searchIcon: { fontSize: 18 },
   searchPlaceholder: { fontSize: 16, color: WordyColors.neutral[300], flex: 1 },
-  suggestLabel: { fontSize: 14, fontWeight: '600', color: WordyColors.neutral[300] },
+  suggestLabel: { fontSize: 14, fontWeight: '600', color: WordyColors.neutral[500] },
   suggestRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

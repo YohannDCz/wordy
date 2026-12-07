@@ -255,6 +255,10 @@ export interface FamilyMember {
   partOfSpeech: string;
   category: WordCategory;
   familyType: FamilyType;
+  /** Offline dictionary only: for the results list meta and the level tags. */
+  letters?: number;
+  syllables?: number;
+  levels?: WordLevel[];
 }
 
 export interface WordFamilyResult {

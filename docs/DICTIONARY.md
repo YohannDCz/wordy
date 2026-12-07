@@ -1,9 +1,10 @@
 # Offline English dictionary
 
-On iOS and Android, Wordy looks words up in a local SQLite dictionary instead
-of calling the dictionary APIs. `scripts/build-dictionary.py` builds it from
-two open sources. The web app still uses the online APIs, because a 95 MB
-database is too heavy to ship to every browser.
+Wordy looks words up in an SQLite dictionary instead of calling the
+dictionary APIs. `scripts/build-dictionary.py` builds it from two open
+sources. iOS and Android bundle the database with the app. A 95 MB database is
+too heavy to ship to every browser, so on the web the same lookups run on the
+server, in the `api/lookup.ts` Vercel function.
 
 | Source | What it gives | Licence |
 |---|---|---|
@@ -22,10 +23,12 @@ CC BY-SA 4.0.
 | `scripts/prepare-dictionary.js` | Runs on `npm install` (postinstall). Decompresses the `.br` to `assets/dictionary/wordy-en.db`, which git ignores. Skips the work when a `.sha256` stamp shows it is up to date |
 | `metro.config.js` | Adds `db` to Metro's asset extensions, so the database is bundled with the native app |
 | `src/data/word-source.native.tsx` | Wraps the app in expo-sqlite's `SQLiteProvider`. On first launch the bundled database is copied to the device, then `useDiscoverWordFamily()` returns the offline lookup. If the database can't be opened, the app falls back to the online API |
-| `src/data/word-source.tsx` | Web version: the online API (`discoverWordFamily` in `src/data/api.ts`) |
+| `src/data/word-source.tsx` | Web version: asks `/api/lookup` and caches the last 100 answers. If the endpoint isn't there (it answers with something other than JSON, as `expo start` does) or the request fails, it falls back to the online API (`discoverWordFamily` in `src/data/api.ts`) |
+| `api/lookup.ts` | Vercel function: `GET /api/lookup?q=word` runs `lookupWordFamily` on the database with Node's built-in `node:sqlite` (Node 22.13+, hence `engines` in `package.json`) and returns the JSON. Answers are cached on the CDN for a day |
+| `vercel.json` | Builds the static web export, ships the database with the function (`includeFiles`), and sends every other path to the app |
 | `src/data/dictionary-db.ts` | `lookupWordFamily(db, word)`: definitions, root, word family and `details`, in the same `WordFamilyResult` shape as the online API. Urban Dictionary slang is still added when the network allows it, with a 3-second limit |
 | `src/data/respell.ts` | Turns CMU phonemes into a plain respelling: `AH0 N B R EY1 K AH0 B AH0 L` → `un-BRAY-kuh-bul` |
-| `src/components/WordDetailsPanel.tsx` | Shows `details` on the word page: tags, root & morphology, facts, related-word tabs with filters, and etymology |
+| `src/components/WordDetailsPanel.tsx` | Shows `details` on the word page: root & morphology, facts, related-word tabs with filters, and etymology |
 
 A lookup takes 15–45 ms on a laptop. Inflected forms resolve to their lemma
 (`ran` → `run`), and so does a case-different spelling (`Run` → `run`).
@@ -33,6 +36,19 @@ A lookup takes 15–45 ms on a laptop. Inflected forms resolve to their lemma
 **When you rebuild the database**, also change `DICTIONARY_VERSION` in
 `src/data/word-source.native.tsx`. Devices copy the bundled database once per
 file name, so a new name is what makes them copy the new one.
+
+### On the web
+
+`npx expo start --web` has no `/api/lookup`, so the local web app uses the
+online APIs. To try it with the offline data, point it at a deployed function
+(the function allows cross-origin requests):
+
+```bash
+EXPO_PUBLIC_DICTIONARY_API=https://<your-deployment>/api/lookup npx expo start --web
+```
+
+A Vercel deployment (preview or production) builds both the web app and the
+function from `vercel.json`.
 
 ## Build it
 

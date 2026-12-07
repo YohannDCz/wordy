@@ -1,17 +1,21 @@
 /**
  * The word page parts from the design that go beyond definitions and family:
- * nature / level tags, root & morphology, abbreviation / pronunciation /
- * length, the Synonyms · Antonyms · Homonyms tabs with their letter and
- * syllable filters, and the etymology. Fed by `WordFamilyResult.details`,
- * which only the offline dictionary provides.
+ * root & morphology, abbreviation / pronunciation / length, the Synonyms ·
+ * Antonyms · Homonyms tabs (filtered by the shared related-word filters), and
+ * the etymology. Fed by `WordFamilyResult.details`, which only the offline
+ * dictionary provides.
  */
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { WordyColors, WordyRadii, familyColor, registerColor } from '@/constants/tokens';
+import { WordyColors, WordyRadii } from '@/constants/tokens';
 import type { RelatedWord, WordDetails } from '@/data/api';
+import { matchesRelatedFilters, useRelatedFilters } from '@/data/related-filters';
+import { useWideLayout } from '@/hooks/use-wide-layout';
+import { RelatedFilterControls } from './RelatedFilterControls';
+import { Card } from './Card';
 
-const NATURE_LABELS: Record<string, string> = {
+export const NATURE_LABELS: Record<string, string> = {
   derived: 'Derived',
   compound: 'Compound word',
   phrasal: 'Phrasal verb',
@@ -21,23 +25,10 @@ const isAffix = (part: string) => /^-|-$|-\s|\s-/.test(part);
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function Chip({ label, color }: { label: string; color: { bg: string; text: string; border: string } }) {
+export function Chip({ label, color }: { label: string; color: { bg: string; text: string; border: string } }) {
   return (
     <View style={[styles.chip, { backgroundColor: color.bg, borderColor: color.border }]}>
       <Text style={[styles.chipText, { color: color.text }]}>{label}</Text>
-    </View>
-  );
-}
-
-/** Nature and level chips, under the word heading. */
-export function WordTags({ details }: { details: WordDetails }) {
-  if (!details.nature && details.levels.length === 0) return null;
-  return (
-    <View style={styles.tagRow}>
-      {details.nature && <Chip label={NATURE_LABELS[details.nature]} color={familyColor(details.nature)} />}
-      {details.levels.map((level) => (
-        <Chip key={level} label={capitalize(level)} color={registerColor(level)} />
-      ))}
     </View>
   );
 }
@@ -68,7 +59,7 @@ export function MorphologyCard({
   ].filter(Boolean).join(' · ');
 
   return (
-    <View style={styles.card}>
+    <Card>
       {(parts.length > 1 || showRoot) && (
         <View style={styles.morphBox}>
           <View style={styles.rowBetween}>
@@ -122,14 +113,11 @@ export function MorphologyCard({
           <Text style={styles.factValue}>{length}</Text>
         </View>
       </View>
-    </View>
+    </Card>
   );
 }
 
 type RelatedTab = 'synonyms' | 'antonyms' | 'homonyms';
-type FilterMode = 'any' | 'letters' | 'syllables';
-const SYLLABLE_CHOICES = ['1', '2', '3', '4', '5+'];
-const MAX_LETTER_DIFF = 8;
 const COLLAPSED_COUNT = 12;
 
 function relatedMeta(word: RelatedWord, baseLetters: number): string {
@@ -156,24 +144,20 @@ export function RelatedWordsCard({
   };
   const firstWithWords = (Object.keys(lists) as RelatedTab[]).find((t) => lists[t].length > 0);
   const [tab, setTab] = useState<RelatedTab>(firstWithWords ?? 'synonyms');
-  const [mode, setMode] = useState<FilterMode>('any');
-  const [letterDiff, setLetterDiff] = useState(2);
-  const [syllables, setSyllables] = useState('2');
+  const filters = useRelatedFilters();
+  const wide = useWideLayout(); // the desktop sidebar holds the filter controls
   const [expanded, setExpanded] = useState(false);
 
   if (!firstWithWords) return null;
 
   const filterable = tab !== 'homonyms';
-  const matching = lists[tab].filter((w) => {
-    if (!filterable || mode === 'any') return true;
-    if (mode === 'letters') return Math.abs(w.letters - details.letters) <= letterDiff;
-    if (!w.syllables) return false;
-    return syllables === '5+' ? w.syllables >= 5 : w.syllables === Number(syllables);
-  });
+  const matching = filterable
+    ? lists[tab].filter((w) => matchesRelatedFilters(w, details.letters, filters))
+    : lists[tab];
   const words = expanded ? matching : matching.slice(0, COLLAPSED_COUNT);
 
   return (
-    <View style={styles.card}>
+    <Card>
       <View style={styles.tabRow} accessibilityRole="tablist">
         {(Object.keys(lists) as RelatedTab[]).map((t) => {
           const active = t === tab;
@@ -192,59 +176,7 @@ export function RelatedWordsCard({
         })}
       </View>
 
-      {filterable && lists[tab].length > 0 && (
-        <View style={styles.filters}>
-          <View style={styles.segment}>
-            {(['any', 'letters', 'syllables'] as FilterMode[]).map((m) => (
-              <Pressable
-                key={m}
-                onPress={() => setMode(m)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: m === mode }}
-                style={[styles.segmentItem, m === mode && styles.segmentItemActive]}>
-                <Text style={[styles.segmentText, m === mode && styles.segmentTextActive]}>
-                  {m === 'any' ? 'All' : capitalize(m)}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          {mode === 'letters' && (
-            <View style={styles.stepper}>
-              <Text style={styles.filterLabel}>Difference in letters</Text>
-              <Pressable
-                onPress={() => setLetterDiff((n) => Math.max(0, n - 1))}
-                accessibilityRole="button"
-                accessibilityLabel="Fewer letters of difference"
-                style={styles.stepButton}>
-                <Text style={styles.stepText}>−</Text>
-              </Pressable>
-              <Text style={styles.stepValue}>± {letterDiff}</Text>
-              <Pressable
-                onPress={() => setLetterDiff((n) => Math.min(MAX_LETTER_DIFF, n + 1))}
-                accessibilityRole="button"
-                accessibilityLabel="More letters of difference"
-                style={styles.stepButton}>
-                <Text style={styles.stepText}>+</Text>
-              </Pressable>
-            </View>
-          )}
-          {mode === 'syllables' && (
-            <View style={styles.stepper}>
-              <Text style={styles.filterLabel}>Syllables</Text>
-              {SYLLABLE_CHOICES.map((s) => (
-                <Pressable
-                  key={s}
-                  onPress={() => setSyllables(s)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: s === syllables }}
-                  style={[styles.sylButton, s === syllables && styles.sylButtonActive]}>
-                  <Text style={[styles.sylText, s === syllables && styles.sylTextActive]}>{s}</Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-        </View>
-      )}
+      {filterable && !wide && lists[tab].length > 0 && <RelatedFilterControls variant="inline" />}
 
       {tab === 'homonyms' && details.homonymsOf && (
         <Text style={styles.note}>
@@ -283,8 +215,12 @@ export function RelatedWordsCard({
           <Text style={styles.link}>{expanded ? 'Show fewer' : `Show all ${matching.length}`}</Text>
         </Pressable>
       )}
-      {matching.length === 0 && <Text style={styles.empty}>No {tab} match this filter.</Text>}
-    </View>
+      {matching.length === 0 && (
+        <Text style={styles.empty}>
+          No {tab} match {wide ? 'the related-word filter in the sidebar' : 'this filter'}.
+        </Text>
+      )}
+    </Card>
   );
 }
 
@@ -294,7 +230,7 @@ export function EtymologyCard({ etymology }: { etymology?: string }) {
   if (!etymology) return null;
   const long = etymology.length > 280;
   return (
-    <View style={styles.card}>
+    <Card>
       <Text style={styles.label}>ETYMOLOGY</Text>
       <Text style={styles.body} numberOfLines={open || !long ? undefined : 4}>
         {etymology}
@@ -304,20 +240,11 @@ export function EtymologyCard({ etymology }: { etymology?: string }) {
           <Text style={styles.link}>{open ? 'Show less' : 'Show more'}</Text>
         </Pressable>
       )}
-    </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: WordyColors.white,
-    borderRadius: WordyRadii.lg,
-    borderWidth: 1,
-    borderColor: WordyColors.neutral[200],
-    padding: 18,
-    gap: 14,
-    marginBottom: 20,
-  },
   label: {
     fontSize: 11,
     fontWeight: '600',
@@ -328,7 +255,6 @@ const styles = StyleSheet.create({
   body: { fontSize: 15, lineHeight: 22, color: WordyColors.neutral[700] },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
 
-  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   chip: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: WordyRadii.full, borderWidth: 1.5 },
   chipText: { fontSize: 11, fontWeight: '600', letterSpacing: 0.3 },
 
@@ -367,46 +293,6 @@ const styles = StyleSheet.create({
   tabActive: { borderColor: WordyColors.primary[400], backgroundColor: WordyColors.primary[50] },
   tabText: { fontSize: 14, fontWeight: '500', color: WordyColors.neutral[700] },
   tabTextActive: { fontWeight: '600', color: WordyColors.primary[700] },
-
-  filters: { gap: 10 },
-  segment: {
-    flexDirection: 'row',
-    padding: 4,
-    borderRadius: WordyRadii.md,
-    backgroundColor: WordyColors.neutral[100],
-    alignSelf: 'flex-start',
-  },
-  segmentItem: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10 },
-  segmentItemActive: { backgroundColor: WordyColors.white },
-  segmentText: { fontSize: 13, color: WordyColors.neutral[500] },
-  segmentTextActive: { fontWeight: '600', color: WordyColors.neutral[900] },
-  stepper: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  filterLabel: { fontSize: 13, color: WordyColors.neutral[700], marginRight: 4 },
-  stepButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: WordyRadii.md,
-    borderWidth: 1.5,
-    borderColor: WordyColors.neutral[200],
-    backgroundColor: WordyColors.white,
-  },
-  stepText: { fontSize: 18, fontWeight: '600', color: WordyColors.neutral[700] },
-  stepValue: { minWidth: 40, textAlign: 'center', fontSize: 14, fontWeight: '700', color: WordyColors.neutral[900] },
-  sylButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: WordyRadii.md,
-    borderWidth: 1.5,
-    borderColor: WordyColors.neutral[200],
-    backgroundColor: WordyColors.white,
-  },
-  sylButtonActive: { borderColor: WordyColors.primary[400], backgroundColor: WordyColors.primary[50] },
-  sylText: { fontSize: 14, color: WordyColors.neutral[700] },
-  sylTextActive: { fontWeight: '700', color: WordyColors.primary[700] },
 
   note: { fontSize: 13, color: WordyColors.neutral[500] },
   relatedWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
