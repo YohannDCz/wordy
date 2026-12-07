@@ -9,7 +9,7 @@
  * `q`). Both live in the URL, so links and the back button work.
  */
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 
@@ -33,6 +33,9 @@ interface ResultItem extends Taggable {
 }
 
 const countLetters = (word: string) => word.replace(/[^\p{L}]/gu, '').length;
+
+// From this window width the results column has room for a word and its counts on one line.
+const ROOMY_WIDTH = 1280;
 
 /** The searched word first, then its family, with what the tag rows filter on. */
 function resultsOf(data: WordFamilyResult): ResultItem[] {
@@ -101,6 +104,7 @@ export function DesktopSearchHeader({
 
 export function DesktopWordPage({ q, w }: { q: string; w?: string }) {
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const [tags, setTags] = useState<TagSelection>({});
   const anchor = useWordResult(q);
   const selected = w || q;
@@ -114,7 +118,7 @@ export function DesktopWordPage({ q, w }: { q: string; w?: string }) {
       <DesktopSearchHeader query={q} tags={tags} onTagsChange={setTags} />
 
       <View style={styles.columns}>
-        <View style={styles.results} accessibilityLabel="Results">
+        <View style={[styles.results, width >= ROOMY_WIDTH && styles.resultsRoomy]} accessibilityLabel="Results">
           <Text style={styles.resultLine}>
             {anchor.loading ? 'Looking up…' : `${results.length} word${results.length === 1 ? '' : 's'} · ${describeTags(tags)} · English`}
           </Text>
@@ -200,6 +204,7 @@ const styles = StyleSheet.create({
 
   columns: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 24 },
   results: { flexGrow: 1, flexShrink: 1, flexBasis: 200, minWidth: 0, gap: 4 },
+  resultsRoomy: { flexBasis: 240 },
   resultLine: { paddingHorizontal: 12, paddingBottom: 6, fontSize: 14, color: WordyColors.neutral[500] },
   // The letter count wraps under the word when the column is too narrow for both.
   result: {
