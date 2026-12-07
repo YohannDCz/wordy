@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### Added
+- **Offline English dictionary** for iOS and Android: an SQLite database built from Wiktionary (CC BY-SA 4.0) and the CMU Pronouncing Dictionary (84,618 entries, 203,444 definitions), read with `expo-sqlite`. Lookups take a few tens of milliseconds and no longer depend on the dictionary API; Urban Dictionary slang is still added when online. If the database can't be opened, the app falls back to the online API. See `docs/DICTIONARY.md`.
+- Phrasal verbs (5,174), slang (19,011 words), abbreviations and acronyms (30,577, including 2,667 medical ones) and homophones in the dictionary.
+- **Offline dictionary on the web**: `api/lookup.ts`, a Vercel function, runs the same lookups on the database with Node's `node:sqlite`, so the web word page gets the same data as the apps. `vercel.json` builds the web export and ships the database with the function. Without the function (e.g. `expo start`), the web falls back to the online API. `EXPO_PUBLIC_DICTIONARY_API` overrides the endpoint.
+- **Desktop web layout** from the design, for windows 1024 px and wider: a sidebar (Home / Search / Favorites, the dictionaries, the related-word filters), a search bar with Nature / Category / Level tag rows, and a results list (the word and its family, with letters and syllables) beside the word article. Narrower windows and phones keep the bottom tabs and the stacked word page, and a desktop link (`/search?q=…`) opens the word there.
+- Nature / Category / Level tag rows on the Search tab.
+- **Word page details** from the design: nature and level tags (Derived / Compound word / Phrasal verb, Elevated / Informal / Slang), hyphenation, a Root & morphology card (`un + break + able`, "Go to root"), abbreviation, plain respelling (`un-BRAY-kuh-bul`), length in letters and syllables, Synonyms / Antonyms / Homonyms tabs filtered by letter difference or syllable count, and the etymology.
+- Data credits (Wiktionary, Urban Dictionary, CMU) at the bottom of the Home tab.
+- `scripts/build-dictionary.py` (builds the database) and `scripts/prepare-dictionary.js` (unpacks it on `npm install`).
+
+### Changed
+- The related-word filters (letters or syllables) now apply to every word, not just the word on screen.
+- The play button shows on the web only, where pronunciation audio plays; it did nothing on iOS and Android.
+- "Try these words" on the Home tab is darker, so it is easier to read.
+- **Upgraded to Expo SDK 58** (from 55): React Native 0.83 → 0.88, React 19.2 → 19.3, Expo Router 55 → 58, and every Expo package aligned to its SDK 58 version. `npm audit` drops from 22 warnings (6 high) to 3 moderate (`minimatch`, build tooling only), including the `decode-uri-component` advisory that shipped in the web bundle through Expo Router 55.
+- Theme imports (`DarkTheme`, `DefaultTheme`, `ThemeProvider`) now come from `expo-router`; the direct `@react-navigation/*` dependencies were removed, as SDK 56+ requires.
+- Component refs use React Native 0.88's `TextInputInstance` / `ScrollViewInstance` types.
+
+### Removed
+- `expo-av` (deprecated and unused; pronunciation plays through the web `Audio` API).
+
 ### Fixed
 - **Related-words API reliability / empty Search cards** — `discoverWordFamily` probed ~237 candidate words per lookup, and the Search tab fired ~1,400 simultaneous requests at the dictionary API, triggering rate-limiting (HTTP 429). Requests failed silently, so the first Search cards rendered empty or with a wrong "related" count. The fetch layer now caps app-wide concurrency (6), retries transient failures with exponential backoff, and caches/de-duplicates lookups by word — so cards populate reliably and the "related" count stays consistent between the Search card and the detail page.
 

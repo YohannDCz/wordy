@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import {
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +13,7 @@ import { useRouter } from 'expo-router';
 
 import { WordyColors, WordyRadii, contentContainerStyle } from '@/constants/tokens';
 import { getRandomWords } from '@/data/api';
+import { useOpenWord } from '@/hooks/use-wide-layout';
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -20,9 +22,7 @@ export default function HomeScreen() {
   const maxChips = Math.min(8, Math.max(3, Math.floor((Math.min(width, 680) - 48) / 100)));
   const randomWords = useMemo(() => getRandomWords(maxChips), [maxChips]);
 
-  const handleSearch = (word: string) => {
-    router.push(`/details?q=${encodeURIComponent(word)}`);
-  };
+  const handleSearch = useOpenWord();
 
   return (
     <ScrollView
@@ -57,6 +57,41 @@ export default function HomeScreen() {
             </Pressable>
           ))}
         </View>
+      </View>
+
+      {/* Data sources: Wiktionary's CC BY-SA licence requires this credit. */}
+      <View style={styles.credits}>
+        <Text style={styles.creditsText}>
+          Definitions from{' '}
+          <Text
+            accessibilityRole="link"
+            style={styles.creditsLink}
+            onPress={() => Linking.openURL('https://en.wiktionary.org')}>
+            Wiktionary
+          </Text>{' '}
+          (
+          <Text
+            accessibilityRole="link"
+            style={styles.creditsLink}
+            onPress={() => Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/')}>
+            CC BY-SA 4.0
+          </Text>
+          ) and{' '}
+          <Text
+            accessibilityRole="link"
+            style={styles.creditsLink}
+            onPress={() => Linking.openURL('https://www.urbandictionary.com')}>
+            Urban Dictionary
+          </Text>
+          . Syllables from the{' '}
+          <Text
+            accessibilityRole="link"
+            style={styles.creditsLink}
+            onPress={() => Linking.openURL('https://github.com/cmusphinx/cmudict')}>
+            CMU Pronouncing Dictionary
+          </Text>
+          .
+        </Text>
       </View>
     </ScrollView>
   );
@@ -111,7 +146,7 @@ const styles = StyleSheet.create({
   },
   searchIcon: { fontSize: 18 },
   searchPlaceholder: { fontSize: 16, color: WordyColors.neutral[300], flex: 1 },
-  suggestLabel: { fontSize: 14, fontWeight: '600', color: WordyColors.neutral[300] },
+  suggestLabel: { fontSize: 14, fontWeight: '600', color: WordyColors.neutral[500] },
   suggestRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -135,4 +170,13 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.05 }],
   },
   suggestText: { fontSize: 15, fontWeight: '500', color: WordyColors.primary[600] },
+  credits: { marginTop: 'auto', paddingTop: 32, alignItems: 'center' },
+  creditsText: {
+    maxWidth: 400,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+    color: WordyColors.neutral[500],
+  },
+  creditsLink: { color: WordyColors.neutral[700], textDecorationLine: 'underline' },
 });

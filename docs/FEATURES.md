@@ -1,7 +1,7 @@
 # Wordy — Functionalities
 
 > Status as of commit `4c77264` (v0.1.0 release + Vercel config).
-> A word-morphology explorer built with React Native + Expo SDK 55, shipping to iOS, Android, and Web.
+> A word-morphology explorer built with React Native + Expo SDK 58, shipping to iOS, Android, and Web.
 
 This document describes what's **actually shipped** in the codebase — derived from the commit history and the source under `src/`. For the longer-term product spec (the synonyms/antonyms/homonyms tabs, dictionary picker, syllable filters), see `CLAUDE.md`; those are not yet built.
 
@@ -109,7 +109,7 @@ Centralized tokens in `src/constants/tokens.ts`, mirroring the Figma design syst
 
 | Concern | Choice |
 |---------|--------|
-| Framework | React Native `0.83` + Expo SDK `55` |
+| Framework | React Native `0.88` + Expo SDK `58` |
 | Routing | `expo-router` (file-based, typed routes) |
 | State / storage | React state + `AsyncStorage` |
 | Audio | `expo-av` / Web `Audio` API |

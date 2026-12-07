@@ -1,15 +1,16 @@
 import React, { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { WordyColors, WordyRadii, contentContainerStyle } from '@/constants/tokens';
 import { getFavorites, toggleFavorite } from '@/data/favorites';
+import { useOpenWord } from '@/hooks/use-wide-layout';
 
 export default function FavoritesScreen() {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
+  const openWord = useOpenWord();
   const [favorites, setFavorites] = useState<string[]>([]);
 
   useFocusEffect(
@@ -18,9 +19,7 @@ export default function FavoritesScreen() {
     }, []),
   );
 
-  const handlePress = (word: string) => {
-    router.push(`/details?q=${encodeURIComponent(word)}`);
-  };
+  const handlePress = openWord;
 
   const handleRemove = async (word: string) => {
     await toggleFavorite(word);

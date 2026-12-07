@@ -240,6 +240,7 @@ export interface RankedDefinition {
   partOfSpeech: string;
   popularity: number; // higher = more popular (used for sorting)
   usage?: string; // e.g. "to play smth", "to play with smn"
+  tags?: string[]; // register/usage labels from the offline dictionary: informal, slang, archaic...
 }
 
 export type FamilyType = 'derived' | 'compound' | 'phrasal';
@@ -254,6 +255,10 @@ export interface FamilyMember {
   partOfSpeech: string;
   category: WordCategory;
   familyType: FamilyType;
+  /** Offline dictionary only: for the results list meta and the level tags. */
+  letters?: number;
+  syllables?: number;
+  levels?: WordLevel[];
 }
 
 export interface WordFamilyResult {
@@ -264,6 +269,41 @@ export interface WordFamilyResult {
   audioUrl?: string;
   definitions: RankedDefinition[];
   family: FamilyMember[];
+  /** Extra facts only the offline dictionary provides (native app). */
+  details?: WordDetails;
+}
+
+export type WordLevel = 'elevated' | 'informal' | 'slang';
+
+/** Everything the word page design shows beyond definitions and family. */
+export interface WordDetails {
+  nature?: FamilyType; // how the word itself is built: derived, compound or phrasal
+  morphology?: string[]; // e.g. ["un-", "break", "-able"]
+  etymology?: string;
+  ipaUk?: string;
+  respelling?: string; // plain respelling from CMU phonemes, e.g. "un-BRAY-kuh-bul"
+  enpr?: string; // Wiktionary's dictionary respelling, e.g. "dĭk'shə-nĕr-ē"
+  hyphenation?: string; // e.g. "dic-tion-ar-y"
+  letters: number;
+  syllables?: number;
+  levels: WordLevel[];
+  synonyms: RelatedWord[];
+  antonyms: RelatedWord[];
+  /** Same sound, other spelling ("brake") or same spelling, other origin ("bear" the animal). */
+  homonyms: RelatedWord[];
+  /** Set when the word has no homonyms of its own and these are its root's. */
+  homonymsOf?: string;
+  abbreviations: string[]; // short forms of this word, e.g. "dict."
+}
+
+/** A word in the Synonyms / Antonyms / Homonyms tabs, with what the filters need. */
+export interface RelatedWord {
+  word: string;
+  letters: number;
+  syllables?: number;
+  /** Homonyms only: the part of speech and first definition that tell them apart. */
+  pos?: string;
+  gloss?: string;
 }
 
 /** Attempt to extract the root from a word by stripping known prefixes/suffixes. */
@@ -399,7 +439,7 @@ async function validateCandidates(
 }
 
 /** Derive a usage pattern like "to play smth" from definition/example context. */
-function deriveUsagePattern(
+export function deriveUsagePattern(
   word: string,
   pos: string,
   definition: string,

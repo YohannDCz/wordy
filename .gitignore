@@ -10,3 +10,10 @@ dist/
 expo-env.d.ts
 # @end expo-cli
 .vercel
+
+# Offline dictionary: decompressed databases and downloaded sources
+*.sqlite
+dictionary-src/
+assets/dictionary/*.db
+assets/dictionary/*.sha256
+assets/dictionary/*.tmp

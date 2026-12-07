@@ -7,14 +7,21 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type TextInputInstance,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 
+import { DesktopSearchHeader, DesktopWordPage } from '@/components/DesktopWordPage';
+import ResultsView from '@/components/ResultsView';
+import { TagFilters, matchesTags, taggableOf, type TagSelection } from '@/components/TagFilters';
 import { WordyColors, WordyRadii, contentContainerStyle } from '@/constants/tokens';
 import type { WordFamilyResult } from '@/data/api';
-import { discoverWordFamily, getRandomWords } from '@/data/api';
+import { getRandomWords } from '@/data/api';
+import { useDiscoverWordFamily } from '@/data/word-source';
+import { useOpenWord, useWideLayout } from '@/hooks/use-wide-layout';
 
 const PAGE_SIZE = 6;
 
@@ -122,13 +129,27 @@ function SuggestionCard({
 }
 
 export default function SearchScreen() {
+  const wide = useWideLayout();
+  const { q, w } = useLocalSearchParams<{ q?: string; w?: string }>();
+  // Desktop: a searched word opens the design's results + article view in this tab.
+  // Narrow windows (a shared link on a phone, a desktop window made narrower)
+  // show the selected word as the stacked word page instead.
+  if (q && wide) return <DesktopWordPage q={q} w={w} />;
+  if (q) return <ResultsView key={w || q} query={w || q} resultsPath="/details" />;
+  return <SuggestionsScreen wide={wide} />;
+}
+
+function SuggestionsScreen({ wide }: { wide: boolean }) {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
-  const inputRef = useRef<TextInput>(null);
+  const { width } = useWindowDimensions();
+  const openWord = useOpenWord();
+  const [tags, setTags] = useState<TagSelection>({});
+  const inputRef = useRef<TextInputInstance>(null);
   const [query, setQuery] = useState('');
   const [cards, setCards] = useState<SuggestionCardData[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const usedWords = useRef<Set<string>>(new Set());
+  const discoverWordFamily = useDiscoverWordFamily();
 
   // Fetch definitions for a batch of words
   const fetchBatch = useCallback((words: string[]) => {
@@ -147,7 +168,7 @@ export default function SearchScreen() {
         );
       });
     });
-  }, []);
+  }, [discoverWordFamily]);
 
   // Load a page of unique random words
   const loadMore = useCallback(() => {
@@ -179,21 +200,27 @@ export default function SearchScreen() {
 
   const handleSearch = (word?: string) => {
     const q = (word ?? query).trim().toLowerCase();
-    if (q.length > 0) {
-      router.push(`/details?q=${encodeURIComponent(q)}`);
-    }
+    if (q.length > 0) openWord(q);
   };
 
-  const renderItem = useCallback(
-    ({ item }: { item: SuggestionCardData }) => (
+  // Cards still loading stay visible; loaded ones must match the selected tags.
+  const visibleCards = cards.filter((c) => !c.data || matchesTags(taggableOf(c.data), tags));
+  const columns = wide ? (width >= 1500 ? 3 : 2) : 1;
+
+  const renderItem = ({ item }: { item: SuggestionCardData }) => (
+    <View style={columns > 1 ? styles.gridCell : undefined}>
       <SuggestionCard item={item} onPress={() => handleSearch(item.word)} />
-    ),
-    [], // eslint-disable-line react-hooks/exhaustive-deps
+    </View>
   );
 
   const keyExtractor = useCallback((item: SuggestionCardData) => item.word, []);
 
-  const ListHeader = (
+  const ListHeader = wide ? (
+    <View style={styles.wideHeader}>
+      <DesktopSearchHeader query="" tags={tags} onTagsChange={setTags} />
+      <Text style={styles.sectionLabel}>SUGGESTIONS</Text>
+    </View>
+  ) : (
     <View style={styles.header}>
       <Text style={styles.title}>Search</Text>
 
@@ -221,6 +248,8 @@ export default function SearchScreen() {
         )}
       </Pressable>
 
+      <TagFilters value={tags} onChange={setTags} wide={false} />
+
       <Text style={styles.sectionLabel}>SUGGESTIONS</Text>
     </View>
   );
@@ -233,11 +262,14 @@ export default function SearchScreen() {
       color={WordyColors.primary[500]}
       style={{ paddingVertical: 20 }}
     />
-  ) : null;
+  ) : undefined;
 
   return (
     <FlatList
-      data={cards}
+      key={`columns-${columns}`}
+      data={visibleCards}
+      numColumns={columns}
+      columnWrapperStyle={columns > 1 ? styles.gridRow : undefined}
       renderItem={renderItem}
       keyExtractor={keyExtractor}
       ListHeaderComponent={ListHeader}
@@ -247,8 +279,8 @@ export default function SearchScreen() {
       onEndReachedThreshold={0.3}
       style={styles.scroll}
       contentContainerStyle={[
-        styles.content,
-        { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 40 },
+        wide ? styles.contentWide : styles.content,
+        { paddingTop: insets.top + (wide ? 24 : 20), paddingBottom: insets.bottom + 40 },
       ]}
     />
   );
@@ -257,6 +289,10 @@ export default function SearchScreen() {
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: WordyColors.bg },
   content: contentContainerStyle,
+  contentWide: { paddingHorizontal: 32, width: '100%' },
+  wideHeader: { gap: 24, marginBottom: 16 },
+  gridRow: { gap: 12 },
+  gridCell: { flex: 1, minWidth: 0 },
   header: {
     gap: 16,
     marginBottom: 16,
