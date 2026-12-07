@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+- **Upgraded to Expo SDK 58** (from 55): React Native 0.83 → 0.88, React 19.2 → 19.3, Expo Router 55 → 58, and every Expo package aligned to its SDK 58 version. `npm audit` drops from 22 warnings (6 high) to 3 moderate (`minimatch`, build tooling only), including the `decode-uri-component` advisory that shipped in the web bundle through Expo Router 55.
+- Theme imports (`DarkTheme`, `DefaultTheme`, `ThemeProvider`) now come from `expo-router`; the direct `@react-navigation/*` dependencies were removed, as SDK 56+ requires.
+- Component refs use React Native 0.88's `TextInputInstance` / `ScrollViewInstance` types.
+
+### Removed
+- `expo-av` (deprecated and unused; pronunciation plays through the web `Audio` API).
+
 ### Fixed
 - **Related-words API reliability / empty Search cards** — `discoverWordFamily` probed ~237 candidate words per lookup, and the Search tab fired ~1,400 simultaneous requests at the dictionary API, triggering rate-limiting (HTTP 429). Requests failed silently, so the first Search cards rendered empty or with a wrong "related" count. The fetch layer now caps app-wide concurrency (6), retries transient failures with exponential backoff, and caches/de-duplicates lookups by word — so cards populate reliably and the "related" count stays consistent between the Search card and the detail page.
 

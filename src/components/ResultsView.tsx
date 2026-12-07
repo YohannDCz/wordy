@@ -4,6 +4,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   TextInput,
@@ -239,7 +240,7 @@ export interface ResultsViewProps {
 export default function ResultsView({ query, resultsPath, showSearch = false }: ResultsViewProps) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const [searchQuery, setSearchQuery] = useState(query);
 

@@ -1,6 +1,6 @@
 # Wordy
 
-A word morphology explorer built with React Native and Expo SDK 55. Discover word families, roots, definitions, and patterns.
+A word morphology explorer built with React Native and Expo SDK 58. Discover word families, roots, definitions, and patterns.
 
 ## Features
 
@@ -66,7 +66,7 @@ npx expo start
 
 ## Tech Stack
 
-- **React Native** 0.83 + **Expo SDK 55**
+- **React Native** 0.88 + **Expo SDK 58**
 - **expo-router** — file-based routing with typed routes
 - **Ionicons** — icon library
 - **AsyncStorage** — local favorites persistence

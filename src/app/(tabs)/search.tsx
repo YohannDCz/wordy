@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type TextInputInstance,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -124,7 +125,7 @@ function SuggestionCard({
 export default function SearchScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const [query, setQuery] = useState('');
   const [cards, setCards] = useState<SuggestionCardData[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -233,7 +234,7 @@ export default function SearchScreen() {
       color={WordyColors.primary[500]}
       style={{ paddingVertical: 20 }}
     />
-  ) : null;
+  ) : undefined;
 
   return (
     <FlatList
