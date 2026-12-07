@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+- **Offline English dictionary** for iOS and Android: an SQLite database built from Wiktionary (CC BY-SA 4.0) and the CMU Pronouncing Dictionary (84,618 entries, 203,444 definitions), read with `expo-sqlite`. Lookups take a few tens of milliseconds and no longer depend on the dictionary API; Urban Dictionary slang is still added when online. If the database can't be opened, the app falls back to the online API. Web keeps using the online API. See `docs/DICTIONARY.md`.
+- Phrasal verbs (5,174), slang (19,011 words), abbreviations and acronyms (30,577, including 2,667 medical ones) and homophones in the dictionary.
+- **Word page details** from the design, on iOS and Android: nature and level tags (Derived / Compound word / Phrasal verb, Elevated / Informal / Slang), hyphenation, a Root & morphology card (`un + break + able`, "Go to root"), abbreviation, plain respelling (`un-BRAY-kuh-bul`), length in letters and syllables, Synonyms / Antonyms / Homonyms tabs filtered by letter difference or syllable count, and the etymology.
+- Data credits (Wiktionary, Urban Dictionary, CMU) at the bottom of the Home tab.
+- `scripts/build-dictionary.py` (builds the database) and `scripts/prepare-dictionary.js` (unpacks it on `npm install`).
+
 ### Changed
 - **Upgraded to Expo SDK 58** (from 55): React Native 0.83 → 0.88, React 19.2 → 19.3, Expo Router 55 → 58, and every Expo package aligned to its SDK 58 version. `npm audit` drops from 22 warnings (6 high) to 3 moderate (`minimatch`, build tooling only), including the `decode-uri-component` advisory that shipped in the web bundle through Expo Router 55.
 - Theme imports (`DarkTheme`, `DefaultTheme`, `ThemeProvider`) now come from `expo-router`; the direct `@react-navigation/*` dependencies were removed, as SDK 56+ requires.

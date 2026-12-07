@@ -5,7 +5,9 @@ A word morphology explorer built with React Native and Expo SDK 58. Discover wor
 ## Features
 
 - **Word Families** — explore derived forms, compound words, and phrasal verbs for any word
-- **Dual API Sources** — definitions from Free Dictionary API and Urban Dictionary, ranked by relevance
+- **Offline dictionary** (iOS/Android) — 84,618 English entries from Wiktionary and the CMU Pronouncing Dictionary, in SQLite; see [docs/DICTIONARY.md](docs/DICTIONARY.md)
+- **Dual API Sources** — on web, definitions from Free Dictionary API and Urban Dictionary, ranked by relevance
+- **Word page details** — nature and level tags, root & morphology, respelling, letters and syllables, Synonyms / Antonyms / Homonyms filtered by letters or syllables, etymology
 - **Morphology Breakdown** — visual prefix + root + suffix decomposition for related words
 - **Favorites** — save words for quick access with persistent local storage
 - **Home Hero** — centered branding with search shortcut and random word suggestions
@@ -28,10 +30,14 @@ src/
       favorites.tsx      # Saved words list
   components/
     ResultsView.tsx      # Shared word detail view with definitions & family
+    WordDetailsPanel.tsx # Morphology, facts, related-word tabs, etymology
   constants/
     tokens.ts            # Design tokens (colors, radii, spacing, POS colors)
   data/
     api.ts               # Dictionary + Urban Dictionary APIs, word family discovery
+    dictionary-db.ts     # Lookups in the offline SQLite dictionary
+    word-source*.tsx     # Offline dictionary on native, online API on web
+    respell.ts           # CMU phonemes -> "un-BRAY-kuh-bul"
     favorites.ts         # AsyncStorage-based favorites persistence
 ```
 
@@ -70,7 +76,8 @@ npx expo start
 - **expo-router** — file-based routing with typed routes
 - **Ionicons** — icon library
 - **AsyncStorage** — local favorites persistence
-- **Free Dictionary API** + **Urban Dictionary API** — word data sources
+- **expo-sqlite** + **Wiktionary** / **CMU Pronouncing Dictionary** — offline word data (native)
+- **Free Dictionary API** + **Urban Dictionary API** — online word data (web, and slang everywhere)
 
 ## License
 

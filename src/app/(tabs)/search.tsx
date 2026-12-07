@@ -15,7 +15,8 @@ import { useRouter } from 'expo-router';
 
 import { WordyColors, WordyRadii, contentContainerStyle } from '@/constants/tokens';
 import type { WordFamilyResult } from '@/data/api';
-import { discoverWordFamily, getRandomWords } from '@/data/api';
+import { getRandomWords } from '@/data/api';
+import { useDiscoverWordFamily } from '@/data/word-source';
 
 const PAGE_SIZE = 6;
 
@@ -130,6 +131,7 @@ export default function SearchScreen() {
   const [cards, setCards] = useState<SuggestionCardData[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const usedWords = useRef<Set<string>>(new Set());
+  const discoverWordFamily = useDiscoverWordFamily();
 
   // Fetch definitions for a batch of words
   const fetchBatch = useCallback((words: string[]) => {
@@ -148,7 +150,7 @@ export default function SearchScreen() {
         );
       });
     });
-  }, []);
+  }, [discoverWordFamily]);
 
   // Load a page of unique random words
   const loadMore = useCallback(() => {

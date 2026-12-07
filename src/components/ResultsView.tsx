@@ -16,8 +16,15 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { WordyColors, WordyRadii, posColor, contentContainerStyle } from '@/constants/tokens';
 import type { FamilyMember, FamilyType, RankedDefinition, WordFamilyResult } from '@/data/api';
-import { discoverWordFamily } from '@/data/api';
 import { isFavorite, toggleFavorite } from '@/data/favorites';
+import { useDiscoverWordFamily } from '@/data/word-source';
+import {
+  EtymologyCard,
+  MorphologyCard,
+  RelatedWordsCard,
+  WordTags,
+  formatHyphenation,
+} from './WordDetailsPanel';
 
 // ─── Category Tag ────────────────────────────────
 
@@ -232,7 +239,7 @@ function playAudio(url: string) {
 export interface ResultsViewProps {
   query: string;
   /** Base path for navigating to another word within the same tab stack */
-  resultsPath: string;
+  resultsPath: '/details';
   /** Show inline search bar in the nav header */
   showSearch?: boolean;
 }
@@ -265,6 +272,7 @@ export default function ResultsView({ query, resultsPath, showSearch = false }: 
     }
     touchStart.current = null;
   }, [router]);
+  const discoverWordFamily = useDiscoverWordFamily();
   const [data, setData] = useState<WordFamilyResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [defsExpanded, setDefsExpanded] = useState(false);
@@ -285,12 +293,17 @@ export default function ResultsView({ query, resultsPath, showSearch = false }: 
     setTypeFilter('all');
     setPosFilter('all');
     setDefPosFilter('all');
+    let cancelled = false; // ignore a slow answer for a word the user already left
     discoverWordFamily(query).then((result) => {
+      if (cancelled) return;
       setData(result);
       setLoading(false);
     });
     isFavorite(query).then(setIsFav);
-  }, [query]);
+    return () => {
+      cancelled = true;
+    };
+  }, [query, discoverWordFamily]);
 
   // Load family favorites when data arrives
   useEffect(() => {
@@ -433,7 +446,22 @@ export default function ResultsView({ query, resultsPath, showSearch = false }: 
                 <Ionicons name="volume-medium-outline" size={20} color={WordyColors.primary[500]} />
               </Pressable>
             )}
+            {formatHyphenation(data.details) && (
+              <Text style={rStyles.hyphenation}>{formatHyphenation(data.details)}</Text>
+            )}
           </View>
+
+          {data.details && <WordTags details={data.details} />}
+
+          {/* Root & morphology, abbreviation, pronunciation, length (offline dictionary) */}
+          {data.details && (
+            <MorphologyCard
+              details={data.details}
+              query={data.query}
+              root={data.root}
+              onGoToWord={navigateToWord}
+            />
+          )}
 
           {/* Definitions card */}
           {data.definitions.length > 0 && (() => {
@@ -507,8 +535,13 @@ export default function ResultsView({ query, resultsPath, showSearch = false }: 
             );
           })()}
 
-          {/* Root info */}
-          {data.root !== data.query && (
+          {/* Synonyms / antonyms / homonyms, with letter and syllable filters */}
+          {data.details && (
+            <RelatedWordsCard key={`related-${data.query}`} details={data.details} query={data.query} onGoToWord={navigateToWord} />
+          )}
+
+          {/* Root info (online API: no morphology card) */}
+          {!data.details && data.root !== data.query && (
             <View style={rStyles.rootInfoBox}>
               <Text style={rStyles.rootInfoLabel}>ROOT WORD</Text>
               <Pressable onPress={() => navigateToWord(data.root)}>
@@ -621,6 +654,7 @@ export default function ResultsView({ query, resultsPath, showSearch = false }: 
             );
           })()}
 
+          {data.details && <EtymologyCard key={`etymology-${data.query}`} etymology={data.details.etymology} />}
         </>
       )}
     </ScrollView>
@@ -695,6 +729,7 @@ const rStyles = StyleSheet.create({
     marginBottom: 12,
   },
   phonetic: { fontSize: 16, color: WordyColors.neutral[500] },
+  hyphenation: { fontSize: 14, color: WordyColors.neutral[500] },
   defCard: {
     backgroundColor: WordyColors.white,
     borderRadius: WordyRadii.lg,
