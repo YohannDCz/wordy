@@ -16,11 +16,11 @@ import { useLocalSearchParams } from 'expo-router';
 
 import { DesktopSearchHeader, DesktopWordPage } from '@/components/DesktopWordPage';
 import ResultsView from '@/components/ResultsView';
-import { TagFilters, matchesTags, taggableOf, type TagSelection } from '@/components/TagFilters';
+import { TagFilters, hasTags, matchesTags, taggableOf, type TagSelection } from '@/components/TagFilters';
 import { WordyColors, WordyRadii, contentContainerStyle } from '@/constants/tokens';
 import type { WordFamilyResult } from '@/data/api';
 import { getRandomWords } from '@/data/api';
-import { useDiscoverWordFamily } from '@/data/word-source';
+import { useBrowseWords, useDiscoverWordFamily } from '@/data/word-source';
 import { useOpenWord, useWideLayout } from '@/hooks/use-wide-layout';
 
 const PAGE_SIZE = 6;
@@ -203,8 +203,56 @@ function SuggestionsScreen({ wide }: { wide: boolean }) {
     if (q.length > 0) openWord(q);
   };
 
-  // Cards still loading stay visible; loaded ones must match the selected tags.
-  const visibleCards = cards.filter((c) => !c.data || matchesTags(taggableOf(c.data), tags));
+  // With tags, suggestions are words from the dictionary that carry them: random
+  // words are almost never phrasal verbs or slang, so filtering them left the list empty.
+  const browse = useBrowseWords();
+  const tagKey = JSON.stringify([tags.nature, tags.category, tags.level]);
+  const tagged = hasTags(tags);
+  const [tagWords, setTagWords] = useState<{ key: string; words: string[] | null }>({ key: '', words: null });
+  const [tagShown, setTagShown] = useState(PAGE_SIZE * 2);
+  const [tagData, setTagData] = useState<Record<string, WordFamilyResult>>({});
+  const requested = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    setTagShown(PAGE_SIZE * 2);
+    if (!tagged) return;
+    let cancelled = false;
+    browse(tags, []).then(
+      (words) => !cancelled && setTagWords({ key: tagKey, words: words ? words.map((w) => w.word) : null }),
+      () => !cancelled && setTagWords({ key: tagKey, words: null }),
+    );
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tagKey covers tags
+  }, [tagKey, tagged, browse]);
+  const browsing = tagged && tagWords.key !== tagKey;
+  // null: the dictionary can't be browsed (online APIs only), so filter random words.
+  const browsedWords = tagged && !browsing ? tagWords.words : null;
+  const shownTagWords = browsedWords?.slice(0, tagShown);
+  useEffect(() => {
+    for (const word of shownTagWords ?? []) {
+      if (requested.current.has(word)) continue;
+      requested.current.add(word);
+      discoverWordFamily(word).then(
+        (data) => setTagData((prev) => ({ ...prev, [word]: data })),
+        () => requested.current.delete(word),
+      );
+    }
+  }, [shownTagWords?.join('|'), discoverWordFamily]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  let visibleCards: SuggestionCardData[];
+  if (shownTagWords) {
+    visibleCards = shownTagWords.map((word) => ({ word, data: tagData[word] ?? null, loading: !tagData[word] }));
+  } else if (browsing) {
+    visibleCards = [];
+  } else {
+    // Cards still loading stay visible; loaded ones must match the selected tags.
+    visibleCards = cards.filter((c) => !c.data || matchesTags(taggableOf(c.data), tags));
+  }
+  const onEndReached = () => {
+    if (browsedWords) setTagShown((n) => Math.min(n + PAGE_SIZE, browsedWords.length));
+    else if (!browsing) loadMore();
+  };
   const columns = wide ? (width >= 1500 ? 3 : 2) : 1;
 
   const renderItem = ({ item }: { item: SuggestionCardData }) => (
@@ -256,7 +304,7 @@ function SuggestionsScreen({ wide }: { wide: boolean }) {
 
   const ItemSeparator = () => <View style={{ height: 12 }} />;
 
-  const ListFooter = loadingMore ? (
+  const ListFooter = loadingMore || browsing ? (
     <ActivityIndicator
       size="small"
       color={WordyColors.primary[500]}
@@ -275,7 +323,7 @@ function SuggestionsScreen({ wide }: { wide: boolean }) {
       ListHeaderComponent={ListHeader}
       ListFooterComponent={ListFooter}
       ItemSeparatorComponent={ItemSeparator}
-      onEndReached={loadMore}
+      onEndReached={onEndReached}
       onEndReachedThreshold={0.3}
       style={styles.scroll}
       contentContainerStyle={[

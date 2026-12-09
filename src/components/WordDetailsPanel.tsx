@@ -132,7 +132,7 @@ export function MorphologyCard({
 type RelatedTab = 'synonyms' | 'antonyms' | 'homonyms';
 const COLLAPSED_COUNT = 12;
 
-function relatedMeta(word: RelatedWord, baseLetters: number): string {
+export function relatedMeta(word: RelatedWord, baseLetters: number): string {
   const diff = word.letters - baseLetters;
   const signed = diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : '±0';
   const syllables = word.syllables ? ` · ${word.syllables} syl.` : '';

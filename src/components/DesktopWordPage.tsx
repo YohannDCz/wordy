@@ -3,12 +3,12 @@
  * Search tab when a word is searched:
  *
  *   search bar + Go, then the Nature / Category / Level tag rows
- *   results list (words carrying the selected tags) | word article
+ *   results list | word article
  *
- * The tag rows start on the searched word's own tags (nature and part of
- * speech), so the list shows words of the same kind, the searched word first.
- * Without tags, or when the dictionary can't be browsed (online APIs only),
- * the list is the searched word and its family.
+ * The results list is the searched word, then its synonyms, antonyms and
+ * homonyms: the same words as the article's related-word tabs, filtered by the
+ * tag rows and, for synonyms and antonyms, by the sidebar's letter / syllable
+ * filter. Without those (online APIs only), it is the word and its family.
  *
  * `q` is the searched word, `w` the result shown in the article (defaults to
  * `q`). Both live in the URL, so links and the back button work.
@@ -19,8 +19,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 
 import { WordyColors, WordyRadii } from '@/constants/tokens';
-import type { BrowsedWord, WordFamilyResult } from '@/data/api';
-import { useBrowseWords } from '@/data/word-source';
+import type { RelatedWord, WordFamilyResult } from '@/data/api';
+import { matchesRelatedFilters, useRelatedFilters, type RelatedFilters } from '@/data/related-filters';
 import { FlatCards } from './Card';
 import { WordArticle, WordSkeleton, useWordResult } from './ResultsView';
 import {
@@ -30,87 +30,88 @@ import {
   taggableOf,
   type TagSelection,
   type Taggable,
-  type WordCategoryTag,
 } from './TagFilters';
+import { relatedMeta } from './WordDetailsPanel';
+
+type ResultGroup = 'synonyms' | 'antonyms' | 'homonyms' | 'family';
 
 interface ResultItem extends Taggable {
   word: string;
-  letters: number;
-  syllables?: number;
+  meta: string;
 }
 
-const countLetters = (word: string) => word.replace(/[^\p{L}]/gu, '').length;
+interface ResultSection {
+  group: ResultGroup;
+  items: ResultItem[];
+}
 
-// Results shown before "Show more words", like the design's list of eight.
-const RESULTS_SHOWN = 10;
+const GROUP_LABELS: Record<ResultGroup, string> = {
+  synonyms: 'SYNONYMS',
+  antonyms: 'ANTONYMS',
+  homonyms: 'HOMONYMS',
+  family: 'WORD FAMILY',
+};
+
+const countLetters = (word: string) => word.replace(/[^\p{L}]/gu, '').length;
+const lengthMeta = (letters: number, syllables?: number) =>
+  `${letters} letters${syllables ? ` · ${syllables} syl.` : ''}`;
+
+// Words shown per group before "Show N more".
+const GROUP_SHOWN = 8;
 
 // From this window width the results column has room for a word and its counts on one line.
 const ROOMY_WIDTH = 1280;
 
-/** The searched word first, then its family, with what the tag rows filter on. */
-function resultsOf(data: WordFamilyResult): ResultItem[] {
-  const self: ResultItem = {
-    word: data.query,
-    letters: data.details?.letters ?? countLetters(data.query),
-    syllables: data.details?.syllables,
-    ...taggableOf(data),
-  };
-  const members = data.family.map((m) => ({
-    word: m.word,
-    letters: m.letters ?? countLetters(m.word),
-    syllables: m.syllables,
-    nature: m.familyType,
-    pos: m.partOfSpeech,
-    levels: m.levels,
-  }));
-  return [self, ...members];
-}
-
-const CATEGORY_TAGS: WordCategoryTag[] = ['noun', 'adjective', 'verb', 'adverb'];
-
-/** The searched word's own tags: its nature and main part of speech. */
-function defaultTagsOf(data: WordFamilyResult): TagSelection {
-  const pos = data.definitions[0]?.partOfSpeech.toLowerCase() as WordCategoryTag | undefined;
-  return {
-    nature: data.details?.nature,
-    category: pos && CATEGORY_TAGS.includes(pos) ? pos : undefined,
-  };
-}
-
-const hasTags = (tags: TagSelection) => Boolean(tags.nature || tags.category || tags.level);
-
-const toResult = (w: BrowsedWord): ResultItem => ({
+const relatedItem = (w: RelatedWord, meta: string): ResultItem => ({
   word: w.word,
-  letters: w.letters,
-  syllables: w.syllables,
+  meta,
   nature: w.nature,
-  pos: w.pos,
+  pos: w.poses ?? (w.pos ? [w.pos] : undefined),
   levels: w.levels,
 });
 
-/**
- * Words carrying `tags` from the dictionary; null while loading, without tags,
- * or when the dictionary can't be browsed.
- */
-function useBrowsedWords(tags: TagSelection, affixes: string[]): { words: BrowsedWord[] | null; loading: boolean } {
-  const browse = useBrowseWords();
-  const key = JSON.stringify([tags.nature, tags.category, tags.level, affixes]);
-  const [state, setState] = useState<{ key: string; words: BrowsedWord[] | null }>({ key: '', words: null });
-  const active = hasTags(tags);
-  useEffect(() => {
-    if (!active) return;
-    let cancelled = false;
-    browse(tags, affixes).then(
-      (words) => !cancelled && setState({ key, words }),
-      () => !cancelled && setState({ key, words: null }),
-    );
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` covers tags and affixes
-  }, [key, active, browse]);
-  if (!active) return { words: null, loading: false };
-  return { words: state.key === key ? state.words : null, loading: state.key !== key };
+/** The searched word, then its related words by group, filtered by the tags and the sidebar filter. */
+function resultsOf(
+  data: WordFamilyResult,
+  tags: TagSelection,
+  filters: RelatedFilters,
+): { self: ResultItem; sections: ResultSection[] } {
+  const details = data.details;
+  const self: ResultItem = {
+    word: data.query,
+    meta: lengthMeta(details?.letters ?? countLetters(data.query), details?.syllables),
+    ...taggableOf(data),
+  };
+  if (!details) {
+    const family = data.family
+      .map((m) => ({
+        word: m.word,
+        meta: lengthMeta(m.letters ?? countLetters(m.word), m.syllables),
+        nature: m.familyType,
+        pos: m.partOfSpeech,
+        levels: m.levels,
+      }))
+      .filter((r) => matchesTags(r, tags));
+    return { self, sections: family.length > 0 ? [{ group: 'family', items: family }] : [] };
+  }
+  const lettersAndSyllables = (list: RelatedWord[]) =>
+    list
+      .filter((w) => matchesRelatedFilters(w, details.letters, filters))
+      .map((w) => relatedItem(w, relatedMeta(w, details.letters)));
+  const homonyms = details.homonyms.map((w) =>
+    relatedItem(w, [w.pos?.toLowerCase(), lengthMeta(w.letters, w.syllables)].filter(Boolean).join(' · ')),
+  );
+  const sections: ResultSection[] = [
+    { group: 'synonyms', items: lettersAndSyllables(details.synonyms) },
+    { group: 'antonyms', items: lettersAndSyllables(details.antonyms) },
+    { group: 'homonyms', items: homonyms },
+  ];
+  return {
+    self,
+    sections: sections
+      .map((section) => ({ ...section, items: section.items.filter((r) => matchesTags(r, tags)) }))
+      .filter((section) => section.items.length > 0),
+  };
 }
 
 function SearchBar({ initial, onSubmit }: { initial: string; onSubmit: (word: string) => void }) {
@@ -162,37 +163,44 @@ export function DesktopSearchHeader({
 export function DesktopWordPage({ q, w }: { q: string; w?: string }) {
   const router = useRouter();
   const { width } = useWindowDimensions();
+  const filters = useRelatedFilters();
   const anchor = useWordResult(q);
   const selected = w || q;
   const article = useWordResult(selected);
 
-  // Tags the user picked for this search; until then, the searched word's own.
+  // Tags picked for this search; a new search starts with none.
   const [picked, setPicked] = useState<{ q: string; tags: TagSelection } | null>(null);
-  const tags: TagSelection =
-    picked?.q === q ? picked.tags : anchor.data ? defaultTagsOf(anchor.data) : {};
+  const tags: TagSelection = picked?.q === q ? picked.tags : {};
   const setTags = (next: TagSelection) => setPicked({ q, tags: next });
 
-  const affixes = (anchor.data?.details?.morphology ?? []).filter((p) => /^-|-$/.test(p));
-  const browsed = useBrowsedWords(anchor.data ? tags : {}, affixes);
+  const [expanded, setExpanded] = useState<Set<ResultGroup>>(new Set());
+  useEffect(() => setExpanded(new Set()), [q]);
 
-  let results: ResultItem[] = [];
-  if (anchor.data) {
-    const [self, ...family] = resultsOf(anchor.data);
-    if (browsed.words) {
-      const others = browsed.words.map(toResult).filter((r) => r.word.toLowerCase() !== self.word.toLowerCase());
-      results = matchesTags(self, tags) ? [self, ...others] : others;
-    } else if (!browsed.loading) {
-      results = [self, ...family].filter((r) => matchesTags(r, tags));
-    }
-  }
-  const loading = anchor.loading || browsed.loading;
-  const [moreResults, setMoreResults] = useState(false);
-  useEffect(() => setMoreResults(false), [q, tags.nature, tags.category, tags.level]);
-  let shownResults = moreResults ? results : results.slice(0, RESULTS_SHOWN);
-  // Keep the word in the article visible in the list.
-  const current = results.find((r) => r.word.toLowerCase() === selected.toLowerCase());
-  if (current && !shownResults.includes(current)) shownResults = [...shownResults, current];
-  const shownWord = article.data?.query.toLowerCase();
+  const results = anchor.data ? resultsOf(anchor.data, tags, filters) : null;
+  const relatedCount = results?.sections.reduce((n, s) => n + s.items.length, 0) ?? 0;
+  const shownWord = (article.data?.query ?? selected).toLowerCase();
+  let activeFound = false; // a word listed twice (homonyms "break" noun and verb) is highlighted once
+
+  const renderRow = (r: ResultItem, key: string) => {
+    const active = !activeFound && r.word.toLowerCase() === shownWord;
+    if (active) activeFound = true;
+    return (
+      <Pressable
+        key={key}
+        onPress={() => router.setParams({ w: r.word })}
+        accessibilityRole="button"
+        accessibilityState={{ selected: active }}
+        style={({ hovered }: { hovered?: boolean }) => [
+          styles.result,
+          active ? styles.resultActive : hovered && styles.resultHover,
+        ]}>
+        <Text style={[styles.resultWord, active && styles.resultWordActive]} numberOfLines={1}>
+          {r.word}
+        </Text>
+        <Text style={styles.resultMeta}>{r.meta}</Text>
+      </Pressable>
+    );
+  };
 
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content}>
@@ -201,36 +209,39 @@ export function DesktopWordPage({ q, w }: { q: string; w?: string }) {
       <View style={styles.columns}>
         <View style={[styles.results, width >= ROOMY_WIDTH && styles.resultsRoomy]} accessibilityLabel="Results">
           <Text style={styles.resultLine}>
-            {loading ? 'Looking up…' : `${results.length} word${results.length === 1 ? '' : 's'} · ${describeTags(tags)} · English`}
+            {anchor.loading
+              ? 'Looking up…'
+              : `${relatedCount} related word${relatedCount === 1 ? '' : 's'} · ${describeTags(tags)} · English`}
           </Text>
-          {shownResults.map((r) => {
-            const active = r.word.toLowerCase() === (shownWord ?? selected.toLowerCase());
+          {results && renderRow(results.self, 'self')}
+          {results?.sections.map(({ group, items }) => {
+            const open = expanded.has(group);
+            const shown = open ? items : items.slice(0, GROUP_SHOWN);
             return (
-              <Pressable
-                key={r.word}
-                onPress={() => router.setParams({ w: r.word })}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                style={({ hovered }: { hovered?: boolean }) => [
-                  styles.result,
-                  active ? styles.resultActive : hovered && styles.resultHover,
-                ]}>
-                <Text style={[styles.resultWord, active && styles.resultWordActive]} numberOfLines={1}>
-                  {r.word}
+              <View key={group} style={styles.group}>
+                <Text style={styles.groupLabel} accessibilityRole="header">
+                  {GROUP_LABELS[group]} · {items.length}
                 </Text>
-                <Text style={styles.resultMeta}>
-                  {r.letters} letters{r.syllables ? ` · ${r.syllables} syl.` : ''}
-                </Text>
-              </Pressable>
+                {shown.map((r, i) => renderRow(r, `${group}-${r.word}-${i}`))}
+                {items.length > shown.length && (
+                  <Pressable
+                    onPress={() => setExpanded((prev) => new Set(prev).add(group))}
+                    accessibilityRole="button"
+                    style={styles.moreButton}>
+                    <Text style={styles.moreText}>
+                      Show {items.length - shown.length} more {group === 'family' ? 'words' : group}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
             );
           })}
-          {results.length > shownResults.length && (
-            <Pressable onPress={() => setMoreResults(true)} accessibilityRole="button" style={styles.moreButton}>
-              <Text style={styles.moreText}>Show {results.length - shownResults.length} more words</Text>
-            </Pressable>
-          )}
-          {!loading && results.length === 0 && (
-            <Text style={styles.noResults}>No words match these tags.</Text>
+          {results && relatedCount === 0 && (
+            <Text style={styles.noResults}>
+              {describeTags(tags) === 'all tags'
+                ? 'No synonyms, antonyms or homonyms match the filter in the sidebar.'
+                : 'No related words match these tags.'}
+            </Text>
           )}
         </View>
 
@@ -319,6 +330,15 @@ const styles = StyleSheet.create({
   resultWord: { flexShrink: 1, fontSize: 16, fontWeight: '600', color: WordyColors.neutral[900] },
   resultWordActive: { fontWeight: '700' },
   resultMeta: { fontSize: 12, color: WordyColors.neutral[500] },
+  group: { gap: 4, marginTop: 12 },
+  groupLabel: {
+    paddingHorizontal: 14,
+    paddingBottom: 2,
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 1,
+    color: WordyColors.neutral[500],
+  },
   moreButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14 },
   moreText: { fontSize: 14, fontWeight: '600', color: WordyColors.accent[600] },
   noResults: { paddingHorizontal: 12, fontSize: 14, color: WordyColors.neutral[500] },

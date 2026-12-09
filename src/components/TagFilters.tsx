@@ -73,6 +73,9 @@ export function matchesTags(item: Taggable, selection: TagSelection): boolean {
   return true;
 }
 
+export const hasTags = (selection: TagSelection) =>
+  Boolean(selection.nature || selection.category || selection.level);
+
 /** "derived · adjective", or "all tags". */
 export function describeTags(selection: TagSelection): string {
   const labels = ROWS.flatMap(({ key }) => {

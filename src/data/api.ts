@@ -304,6 +304,10 @@ export interface RelatedWord {
   /** Homonyms only: the part of speech and first definition that tell them apart. */
   pos?: string;
   gloss?: string;
+  /** Offline dictionary: what the desktop tag rows filter the word on. */
+  nature?: FamilyType;
+  poses?: string[];
+  levels?: WordLevel[];
 }
 
 /** The design's tag rows: one nature, one category (part of speech), one level. */

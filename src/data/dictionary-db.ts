@@ -428,16 +428,37 @@ const countLetters = (word: string) => word.replace(/[^\p{L}]/gu, '').length;
 
 /** Letters and syllables for each related word, so the tabs can be filtered. */
 async function describeWords(db: DictionaryDb, words: string[]): Promise<Map<string, RelatedWord>> {
-  const rows = await selectIn<{ word: string; letters: number; syllables: number | null }>(
+  const rows = await selectIn<{
+    word: string;
+    letters: number;
+    syllables: number | null;
+    nature: FamilyType | null;
+    poses: string | null;
+    is_slang: number;
+    is_informal: number;
+    is_elevated: number;
+  }>(
     db,
-    (m) => `SELECT word, letters, max(syllables) AS syllables FROM entries
-            WHERE word COLLATE NOCASE IN (${m}) GROUP BY word`,
+    (m) => `SELECT word, letters, max(syllables) AS syllables, max(nature) AS nature,
+                   group_concat(DISTINCT pos) AS poses,
+                   max(is_slang) AS is_slang, max(is_informal) AS is_informal, max(is_elevated) AS is_elevated
+            FROM entries WHERE word COLLATE NOCASE IN (${m}) GROUP BY word`,
     words,
   );
   const known = new Map(rows.map((r) => [r.word.toLowerCase(), r]));
   return new Map(words.map((w) => {
     const row = known.get(w.toLowerCase());
-    return [w, { word: w, letters: row?.letters ?? countLetters(w), syllables: row?.syllables ?? undefined }];
+    const described: RelatedWord = {
+      word: w,
+      letters: row?.letters ?? countLetters(w),
+      syllables: row?.syllables ?? undefined,
+    };
+    if (row) {
+      described.nature = row.nature ?? undefined;
+      described.poses = row.poses ? row.poses.split(',') : undefined;
+      described.levels = levelsOf(row);
+    }
+    return [w, described];
   }));
 }
 
@@ -467,6 +488,9 @@ async function findHomonyms(
         syllables: e.syllables ?? undefined,
         pos: e.pos,
         gloss: glossOf.get(e.id),
+        nature: e.nature ?? undefined,
+        poses: [e.pos],
+        levels: levelsOf(e),
       });
     }
   }
