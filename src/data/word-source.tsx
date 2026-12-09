@@ -10,7 +10,7 @@
  */
 import React, { type ReactNode } from 'react';
 
-import { discoverWordFamily, type WordFamilyResult } from './api';
+import { discoverWordFamily, type BrowsedWord, type WordFamilyResult, type WordTags } from './api';
 
 const LOOKUP_URL = process.env.EXPO_PUBLIC_DICTIONARY_API ?? '/api/lookup';
 
@@ -47,6 +47,25 @@ async function fetchWordFamily(word: string): Promise<WordFamilyResult> {
   return discoverWordFamily(word);
 }
 
+/** Words carrying `tags`, or null when only the online APIs are reachable (they can't browse). */
+async function browseByTags(tags: WordTags, affixes: string[]): Promise<BrowsedWord[] | null> {
+  if (lookupUnavailable) return null;
+  const params = new URLSearchParams({ browse: '1' });
+  for (const key of ['nature', 'category', 'level'] as const) {
+    const value = tags[key];
+    if (value) params.set(key, value);
+  }
+  if (affixes.length > 0) params.set('affixes', affixes.join(','));
+  try {
+    const response = await fetch(`${LOOKUP_URL}?${params}`);
+    const isJson = response.headers.get('content-type')?.includes('application/json') ?? false;
+    if (!isJson) lookupUnavailable = true;
+    return response.ok && isJson ? ((await response.json()) as BrowsedWord[]) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function DictionaryProvider({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
@@ -54,4 +73,9 @@ export function DictionaryProvider({ children }: { children: ReactNode }) {
 /** The word lookup to use in screens. */
 export function useDiscoverWordFamily(): (word: string) => Promise<WordFamilyResult> {
   return lookupWordFamily;
+}
+
+/** Browsing the dictionary by tags (desktop results list). */
+export function useBrowseWords(): (tags: WordTags, affixes: string[]) => Promise<BrowsedWord[] | null> {
+  return browseByTags;
 }

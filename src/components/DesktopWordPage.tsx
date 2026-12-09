@@ -3,7 +3,12 @@
  * Search tab when a word is searched:
  *
  *   search bar + Go, then the Nature / Category / Level tag rows
- *   results list (the word and its family, filtered by the tags) | word article
+ *   results list (words carrying the selected tags) | word article
+ *
+ * The tag rows start on the searched word's own tags (nature and part of
+ * speech), so the list shows words of the same kind, the searched word first.
+ * Without tags, or when the dictionary can't be browsed (online APIs only),
+ * the list is the searched word and its family.
  *
  * `q` is the searched word, `w` the result shown in the article (defaults to
  * `q`). Both live in the URL, so links and the back button work.
@@ -14,7 +19,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 
 import { WordyColors, WordyRadii } from '@/constants/tokens';
-import type { WordFamilyResult } from '@/data/api';
+import type { BrowsedWord, WordFamilyResult } from '@/data/api';
+import { useBrowseWords } from '@/data/word-source';
 import { FlatCards } from './Card';
 import { WordArticle, WordSkeleton, useWordResult } from './ResultsView';
 import {
@@ -24,6 +30,7 @@ import {
   taggableOf,
   type TagSelection,
   type Taggable,
+  type WordCategoryTag,
 } from './TagFilters';
 
 interface ResultItem extends Taggable {
@@ -33,6 +40,9 @@ interface ResultItem extends Taggable {
 }
 
 const countLetters = (word: string) => word.replace(/[^\p{L}]/gu, '').length;
+
+// Results shown before "Show more words", like the design's list of eight.
+const RESULTS_SHOWN = 10;
 
 // From this window width the results column has room for a word and its counts on one line.
 const ROOMY_WIDTH = 1280;
@@ -54,6 +64,53 @@ function resultsOf(data: WordFamilyResult): ResultItem[] {
     levels: m.levels,
   }));
   return [self, ...members];
+}
+
+const CATEGORY_TAGS: WordCategoryTag[] = ['noun', 'adjective', 'verb', 'adverb'];
+
+/** The searched word's own tags: its nature and main part of speech. */
+function defaultTagsOf(data: WordFamilyResult): TagSelection {
+  const pos = data.definitions[0]?.partOfSpeech.toLowerCase() as WordCategoryTag | undefined;
+  return {
+    nature: data.details?.nature,
+    category: pos && CATEGORY_TAGS.includes(pos) ? pos : undefined,
+  };
+}
+
+const hasTags = (tags: TagSelection) => Boolean(tags.nature || tags.category || tags.level);
+
+const toResult = (w: BrowsedWord): ResultItem => ({
+  word: w.word,
+  letters: w.letters,
+  syllables: w.syllables,
+  nature: w.nature,
+  pos: w.pos,
+  levels: w.levels,
+});
+
+/**
+ * Words carrying `tags` from the dictionary; null while loading, without tags,
+ * or when the dictionary can't be browsed.
+ */
+function useBrowsedWords(tags: TagSelection, affixes: string[]): { words: BrowsedWord[] | null; loading: boolean } {
+  const browse = useBrowseWords();
+  const key = JSON.stringify([tags.nature, tags.category, tags.level, affixes]);
+  const [state, setState] = useState<{ key: string; words: BrowsedWord[] | null }>({ key: '', words: null });
+  const active = hasTags(tags);
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    browse(tags, affixes).then(
+      (words) => !cancelled && setState({ key, words }),
+      () => !cancelled && setState({ key, words: null }),
+    );
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` covers tags and affixes
+  }, [key, active, browse]);
+  if (!active) return { words: null, loading: false };
+  return { words: state.key === key ? state.words : null, loading: state.key !== key };
 }
 
 function SearchBar({ initial, onSubmit }: { initial: string; onSubmit: (word: string) => void }) {
@@ -105,12 +162,36 @@ export function DesktopSearchHeader({
 export function DesktopWordPage({ q, w }: { q: string; w?: string }) {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const [tags, setTags] = useState<TagSelection>({});
   const anchor = useWordResult(q);
   const selected = w || q;
   const article = useWordResult(selected);
 
-  const results = anchor.data ? resultsOf(anchor.data).filter((r) => matchesTags(r, tags)) : [];
+  // Tags the user picked for this search; until then, the searched word's own.
+  const [picked, setPicked] = useState<{ q: string; tags: TagSelection } | null>(null);
+  const tags: TagSelection =
+    picked?.q === q ? picked.tags : anchor.data ? defaultTagsOf(anchor.data) : {};
+  const setTags = (next: TagSelection) => setPicked({ q, tags: next });
+
+  const affixes = (anchor.data?.details?.morphology ?? []).filter((p) => /^-|-$/.test(p));
+  const browsed = useBrowsedWords(anchor.data ? tags : {}, affixes);
+
+  let results: ResultItem[] = [];
+  if (anchor.data) {
+    const [self, ...family] = resultsOf(anchor.data);
+    if (browsed.words) {
+      const others = browsed.words.map(toResult).filter((r) => r.word.toLowerCase() !== self.word.toLowerCase());
+      results = matchesTags(self, tags) ? [self, ...others] : others;
+    } else if (!browsed.loading) {
+      results = [self, ...family].filter((r) => matchesTags(r, tags));
+    }
+  }
+  const loading = anchor.loading || browsed.loading;
+  const [moreResults, setMoreResults] = useState(false);
+  useEffect(() => setMoreResults(false), [q, tags.nature, tags.category, tags.level]);
+  let shownResults = moreResults ? results : results.slice(0, RESULTS_SHOWN);
+  // Keep the word in the article visible in the list.
+  const current = results.find((r) => r.word.toLowerCase() === selected.toLowerCase());
+  if (current && !shownResults.includes(current)) shownResults = [...shownResults, current];
   const shownWord = article.data?.query.toLowerCase();
 
   return (
@@ -120,9 +201,9 @@ export function DesktopWordPage({ q, w }: { q: string; w?: string }) {
       <View style={styles.columns}>
         <View style={[styles.results, width >= ROOMY_WIDTH && styles.resultsRoomy]} accessibilityLabel="Results">
           <Text style={styles.resultLine}>
-            {anchor.loading ? 'Looking up…' : `${results.length} word${results.length === 1 ? '' : 's'} · ${describeTags(tags)} · English`}
+            {loading ? 'Looking up…' : `${results.length} word${results.length === 1 ? '' : 's'} · ${describeTags(tags)} · English`}
           </Text>
-          {results.map((r) => {
+          {shownResults.map((r) => {
             const active = r.word.toLowerCase() === (shownWord ?? selected.toLowerCase());
             return (
               <Pressable
@@ -143,7 +224,12 @@ export function DesktopWordPage({ q, w }: { q: string; w?: string }) {
               </Pressable>
             );
           })}
-          {!anchor.loading && results.length === 0 && (
+          {results.length > shownResults.length && (
+            <Pressable onPress={() => setMoreResults(true)} accessibilityRole="button" style={styles.moreButton}>
+              <Text style={styles.moreText}>Show {results.length - shownResults.length} more words</Text>
+            </Pressable>
+          )}
+          {!loading && results.length === 0 && (
             <Text style={styles.noResults}>No words match these tags.</Text>
           )}
         </View>
@@ -233,6 +319,8 @@ const styles = StyleSheet.create({
   resultWord: { flexShrink: 1, fontSize: 16, fontWeight: '600', color: WordyColors.neutral[900] },
   resultWordActive: { fontWeight: '700' },
   resultMeta: { fontSize: 12, color: WordyColors.neutral[500] },
+  moreButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14 },
+  moreText: { fontSize: 14, fontWeight: '600', color: WordyColors.accent[600] },
   noResults: { paddingHorizontal: 12, fontSize: 14, color: WordyColors.neutral[500] },
 
   article: {

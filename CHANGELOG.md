@@ -13,6 +13,8 @@
 - `scripts/build-dictionary.py` (builds the database) and `scripts/prepare-dictionary.js` (unpacks it on `npm install`).
 
 ### Changed
+- Desktop word page matches the design: the results list shows the words carrying the selected tags (40 at most, from the dictionary), and the tags start on the searched word's own nature and part of speech, so "unbreakable" lists other derived adjectives, those in un- or -able first. The article puts the etymology before "Definitions & examples", which lists every definition with its example; the word family stays at the bottom.
+- Homonyms show as chips with a short definition ("brake (noun) a device used to slow or…"), like synonyms and antonyms.
 - Desktop word page closer to the design: the related-word filter is Letters or Syllables (within ±2 letters by default, no "All"), the sidebar lists the dictionaries without "soon", the article's sections are spaced without rules, and Root & morphology explains the affixes in a sentence ("The prefix un- reverses the meaning; the suffix -able turns the verb into an adjective").
 - The related-word filters (letters or syllables) now apply to every word, not just the word on screen.
 - The play button shows on the web only, where pronunciation audio plays; it did nothing on iOS and Android.

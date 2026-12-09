@@ -8,6 +8,7 @@
  * object with `getAllAsync` works.
  */
 import type {
+  BrowsedWord,
   FamilyMember,
   FamilyType,
   RankedDefinition,
@@ -17,6 +18,7 @@ import type {
   WordDetails,
   WordFamilyResult,
   WordLevel,
+  WordTags,
 } from './api';
 import { respell } from './respell';
 
@@ -594,4 +596,76 @@ export async function lookupWordFamily(
     family,
     details,
   };
+}
+
+const MAX_BROWSED = 40;
+
+/**
+ * Words carrying the given tags, for the desktop results list: the most
+ * common first (number of synonyms, antonyms and homophones recorded is a
+ * good stand-in for how common a word is), and words sharing one of
+ * `affixes` (e.g. the "-able" of "unbreakable") before the others.
+ * Slang and informal words only show up when that level is asked for.
+ */
+export async function browseWords(
+  db: DictionaryDb,
+  tags: WordTags,
+  affixes: string[] = [],
+): Promise<BrowsedWord[]> {
+  const where: string[] = ["e.word NOT GLOB '*[^a-z -]*'"];
+  const params: (string | number)[] = [];
+  // Phrasal verbs are several words with no CMU pronunciation; otherwise keep
+  // single words the CMU dictionary knows, which leaves out rare entries.
+  if (tags.nature !== 'phrasal') where.push('e.word_count = 1', 'e.phonemes IS NOT NULL');
+  if (tags.nature) {
+    where.push('e.nature = ?');
+    params.push(tags.nature);
+  }
+  if (tags.category) {
+    where.push('e.pos = ?');
+    params.push(tags.category);
+  }
+  if (tags.level === 'elevated') where.push('e.is_elevated = 1');
+  if (tags.level === 'informal') where.push('e.is_informal = 1');
+  if (tags.level === 'slang') where.push('e.is_slang = 1');
+  if (tags.level !== 'slang') where.push('e.is_slang = 0');
+  if (!tags.level) where.push('e.is_informal = 0');
+
+  const shared = affixes.slice(0, 4);
+  const affixMatches = shared.map(() => 'e.morphology LIKE ?');
+  const affixRank = affixMatches.length > 0 ? `(${affixMatches.join(' OR ')})` : '0';
+
+  const rows = await db.getAllAsync<{
+    word: string;
+    pos: string;
+    letters: number;
+    syllables: number | null;
+    nature: FamilyType | null;
+    is_slang: number;
+    is_informal: number;
+    is_elevated: number;
+  }>(
+    `SELECT e.word, e.pos, e.letters, e.syllables, e.nature, e.is_slang, e.is_informal, e.is_elevated,
+            ${affixRank} AS shared,
+            (SELECT count(*) FROM relations r WHERE r.entry_id = e.id) AS common
+     FROM entries e WHERE ${where.join(' AND ')}
+     ORDER BY shared DESC, common DESC LIMIT ${MAX_BROWSED * 2}`,
+    [...shared.map((a) => `%${JSON.stringify(a)}%`), ...params],
+  );
+  const seen = new Set<string>();
+  const words: BrowsedWord[] = [];
+  for (const row of rows) {
+    if (seen.has(row.word)) continue; // one row per word, whatever its etymologies
+    seen.add(row.word);
+    words.push({
+      word: row.word,
+      letters: row.letters,
+      syllables: row.syllables ?? undefined,
+      nature: row.nature ?? undefined,
+      pos: row.pos,
+      levels: levelsOf(row),
+    });
+    if (words.length === MAX_BROWSED) break;
+  }
+  return words;
 }

@@ -306,6 +306,23 @@ export interface RelatedWord {
   gloss?: string;
 }
 
+/** The design's tag rows: one nature, one category (part of speech), one level. */
+export interface WordTags {
+  nature?: FamilyType;
+  category?: string; // noun, adjective, verb, adverb
+  level?: WordLevel;
+}
+
+/** A word of the desktop results list when browsing by tags. */
+export interface BrowsedWord {
+  word: string;
+  letters: number;
+  syllables?: number;
+  nature?: FamilyType;
+  pos: string;
+  levels: WordLevel[];
+}
+
 /** Attempt to extract the root from a word by stripping known prefixes/suffixes. */
 function extractRoot(word: string): string[] {
   const roots: string[] = [word];
