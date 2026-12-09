@@ -13,7 +13,8 @@ import type { RelatedWord, WordDetails } from '@/data/api';
 import { matchesRelatedFilters, useRelatedFilters } from '@/data/related-filters';
 import { useWideLayout } from '@/hooks/use-wide-layout';
 import { RelatedFilterControls } from './RelatedFilterControls';
-import { Card } from './Card';
+import { describeMorphology } from '@/data/morphology-gloss';
+import { Card, useFlatCards } from './Card';
 
 export const NATURE_LABELS: Record<string, string> = {
   derived: 'Derived',
@@ -50,7 +51,9 @@ export function MorphologyCard({
   root: string;
   onGoToWord: (word: string) => void;
 }) {
+  const flat = useFlatCards();
   const parts = details.morphology ?? [];
+  const gloss = describeMorphology(parts, details.nature);
   const showRoot = root.toLowerCase() !== query.toLowerCase();
   const pronunciation = details.respelling ?? details.enpr;
   const length = [
@@ -59,7 +62,7 @@ export function MorphologyCard({
   ].filter(Boolean).join(' · ');
 
   return (
-    <Card>
+    <Card style={flat && styles.morphologyFlat}>
       {(parts.length > 1 || showRoot) && (
         <View style={styles.morphBox}>
           <View style={styles.rowBetween}>
@@ -94,10 +97,19 @@ export function MorphologyCard({
               })}
             </View>
           )}
+          {gloss.length > 0 && (
+            <Text style={styles.gloss}>
+              {gloss.map((run, i) => (
+                <Text key={i} style={run.strong && styles.glossStrong}>
+                  {run.text}
+                </Text>
+              ))}
+            </Text>
+          )}
         </View>
       )}
 
-      <View style={styles.facts}>
+      <View style={[styles.facts, flat && styles.factsFlat]}>
         <View style={styles.fact}>
           <Text style={styles.label}>ABBREVIATION</Text>
           <Text style={[styles.factValue, details.abbreviations.length === 0 && styles.factMuted]}>
@@ -275,7 +287,12 @@ const styles = StyleSheet.create({
   partWord: { backgroundColor: WordyColors.teal[50] },
   partWordText: { color: '#0F766E' },
 
+  gloss: { fontSize: 14, lineHeight: 20, color: WordyColors.neutral[700] },
+  glossStrong: { fontWeight: '700' },
+  morphologyFlat: { gap: 20 },
+
   facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  factsFlat: { paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: WordyColors.neutral[100] },
   fact: { flexGrow: 1, flexBasis: 150, gap: 6 },
   factValue: { fontSize: 14, color: WordyColors.neutral[900] },
   factMuted: { color: WordyColors.neutral[500] },

@@ -13,6 +13,7 @@
 - `scripts/build-dictionary.py` (builds the database) and `scripts/prepare-dictionary.js` (unpacks it on `npm install`).
 
 ### Changed
+- Desktop word page closer to the design: the related-word filter is Letters or Syllables (within ±2 letters by default, no "All"), the sidebar lists the dictionaries without "soon", the article's sections are spaced without rules, and Root & morphology explains the affixes in a sentence ("The prefix un- reverses the meaning; the suffix -able turns the verb into an adjective").
 - The related-word filters (letters or syllables) now apply to every word, not just the word on screen.
 - The play button shows on the web only, where pronunciation audio plays; it did nothing on iOS and Android.
 - "Try these words" on the Home tab is darker, so it is easier to read.

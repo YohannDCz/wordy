@@ -1,5 +1,6 @@
 /**
- * The "Filter related words" settings (letter difference or syllable count)
+ * The "Filter related words" settings (letter difference or syllable count;
+ * by default, within ±2 letters, as in the design)
  * for the Synonyms / Antonyms tabs. Shared so the desktop sidebar and the
  * word page use the same values, and kept while the user moves between words.
  */
@@ -7,7 +8,7 @@ import React, { createContext, useContext, useMemo, useState, type ReactNode } f
 
 import type { RelatedWord } from './api';
 
-export type FilterMode = 'any' | 'letters' | 'syllables';
+export type FilterMode = 'letters' | 'syllables';
 
 export const SYLLABLE_CHOICES = ['1', '2', '3', '4', '5+'] as const;
 export type SyllableChoice = (typeof SYLLABLE_CHOICES)[number];
@@ -25,9 +26,9 @@ export interface RelatedFilters {
 const RelatedFiltersContext = createContext<RelatedFilters | null>(null);
 
 export function RelatedFiltersProvider({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<FilterMode>('any');
+  const [mode, setMode] = useState<FilterMode>('letters');
   const [letterDiff, setLetterDiff] = useState(2);
-  const [syllables, setSyllables] = useState<SyllableChoice>('2');
+  const [syllables, setSyllables] = useState<SyllableChoice>('3');
   const value = useMemo(
     () => ({
       mode,
@@ -55,9 +56,6 @@ export function matchesRelatedFilters(
   { mode, letterDiff, syllables }: Pick<RelatedFilters, 'mode' | 'letterDiff' | 'syllables'>,
 ): boolean {
   if (mode === 'letters') return Math.abs(word.letters - baseLetters) <= letterDiff;
-  if (mode === 'syllables') {
-    if (!word.syllables) return false;
-    return syllables === '5+' ? word.syllables >= 5 : word.syllables === Number(syllables);
-  }
-  return true;
+  if (!word.syllables) return false;
+  return syllables === '5+' ? word.syllables >= 5 : word.syllables === Number(syllables);
 }
