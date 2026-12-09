@@ -3,6 +3,7 @@ import React from 'react';
 import { useColorScheme } from 'react-native';
 
 import { RelatedFiltersProvider } from '@/data/related-filters';
+import { SelectedDictionaryProvider } from '@/data/selected-dictionary';
 import { DictionaryProvider } from '@/data/word-source';
 
 export default function RootLayout() {
@@ -10,6 +11,7 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <DictionaryProvider>
+        <SelectedDictionaryProvider>
         <RelatedFiltersProvider>
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="(tabs)" />
@@ -23,6 +25,7 @@ export default function RootLayout() {
             />
           </Stack>
         </RelatedFiltersProvider>
+        </SelectedDictionaryProvider>
       </DictionaryProvider>
     </ThemeProvider>
   );

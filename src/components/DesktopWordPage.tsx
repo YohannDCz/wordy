@@ -20,8 +20,11 @@ import { useRouter } from 'expo-router';
 
 import { WordyColors, WordyRadii } from '@/constants/tokens';
 import type { RelatedWord, WordFamilyResult } from '@/data/api';
+import { dictionaryInfo, isWordDictionary, type DictionaryId } from '@/data/dictionaries';
+import { wordParams } from '@/data/selected-dictionary';
 import { matchesRelatedFilters, useRelatedFilters, type RelatedFilters } from '@/data/related-filters';
 import { FlatCards } from './Card';
+import { DictionaryEntryArticle, DictionaryUnavailable, useDictionaryEntry } from './DictionaryEntryArticle';
 import { WordArticle, WordSkeleton, useWordResult } from './ResultsView';
 import {
   TagFilters,
@@ -114,12 +117,25 @@ function resultsOf(
   };
 }
 
-function SearchBar({ initial, onSubmit }: { initial: string; onSubmit: (word: string) => void }) {
+// Acronyms and abbreviations keep their capitals (BP, not bp).
+const keepsCase = (dictionary: DictionaryId) => dictionary === 'acronyms' || dictionary === 'medical';
+
+function SearchBar({
+  initial,
+  dictionary,
+  onSubmit,
+}: {
+  initial: string;
+  dictionary: DictionaryId;
+  onSubmit: (word: string) => void;
+}) {
   const [text, setText] = useState(initial);
   useEffect(() => setText(initial), [initial]);
   const submit = () => {
-    if (text.trim()) onSubmit(text.trim().toLowerCase());
+    const word = text.trim();
+    if (word) onSubmit(keepsCase(dictionary) ? word : word.toLowerCase());
   };
+  const { placeholder, label } = dictionaryInfo(dictionary);
   return (
     <View style={styles.searchBar}>
       <Ionicons name="search" size={20} color={WordyColors.neutral[500]} />
@@ -127,9 +143,9 @@ function SearchBar({ initial, onSubmit }: { initial: string; onSubmit: (word: st
         value={text}
         onChangeText={setText}
         onSubmitEditing={submit}
-        placeholder="Look up a word..."
+        placeholder={placeholder}
         placeholderTextColor={WordyColors.neutral[400]}
-        accessibilityLabel="Look up a word"
+        accessibilityLabel={`Look up in the ${label} dictionary`}
         style={styles.searchInput}
         autoCapitalize="none"
         autoCorrect={false}
@@ -142,31 +158,65 @@ function SearchBar({ initial, onSubmit }: { initial: string; onSubmit: (word: st
   );
 }
 
+/** The search bar, and the tag rows for the dictionaries with word pages (English, French). */
 export function DesktopSearchHeader({
   query,
+  dictionary,
   tags,
   onTagsChange,
 }: {
   query: string;
+  dictionary: DictionaryId;
   tags: TagSelection;
   onTagsChange: (tags: TagSelection) => void;
 }) {
   const router = useRouter();
   return (
     <View style={styles.header}>
-      <SearchBar initial={query} onSubmit={(q) => router.push({ pathname: '/search', params: { q } })} />
-      <TagFilters value={tags} onChange={onTagsChange} wide />
+      <SearchBar
+        initial={query}
+        dictionary={dictionary}
+        onSubmit={(q) => router.push({ pathname: '/search', params: wordParams(q, dictionary) })}
+      />
+      {isWordDictionary(dictionary) && <TagFilters value={tags} onChange={onTagsChange} wide />}
     </View>
   );
 }
 
-export function DesktopWordPage({ q, w }: { q: string; w?: string }) {
+/** Lexemes, Phonemes, Acronyms, Abbreviations: the search bar and the entry, full width. */
+function DesktopEntryPage({ q, dictionary }: { q: string; dictionary: DictionaryId }) {
+  const router = useRouter();
+  const entry = useDictionaryEntry(dictionary, q);
+  return (
+    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+      <DesktopSearchHeader query={q} dictionary={dictionary} tags={{}} onTagsChange={() => {}} />
+      <View style={[styles.article, styles.entry]}>
+        {entry.loading && <WordSkeleton />}
+        {!entry.loading && entry.data && (
+          <DictionaryEntryArticle
+            dictionary={dictionary}
+            data={entry.data}
+            onOpen={(word, d) => router.push({ pathname: '/search', params: wordParams(word, d) })}
+          />
+        )}
+        {!entry.loading && !entry.data && <DictionaryUnavailable dictionary={dictionary} />}
+      </View>
+    </ScrollView>
+  );
+}
+
+export function DesktopWordPage({ q, w, dictionary }: { q: string; w?: string; dictionary: DictionaryId }) {
+  if (!isWordDictionary(dictionary)) return <DesktopEntryPage q={q} dictionary={dictionary} />;
+  return <DesktopWordResults q={q} w={w} dictionary={dictionary} />;
+}
+
+function DesktopWordResults({ q, w, dictionary }: { q: string; w?: string; dictionary: DictionaryId }) {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const filters = useRelatedFilters();
-  const anchor = useWordResult(q);
+  const anchor = useWordResult(q, dictionary);
   const selected = w || q;
-  const article = useWordResult(selected);
+  const article = useWordResult(selected, dictionary);
 
   // Tags picked for this search; a new search starts with none.
   const [picked, setPicked] = useState<{ q: string; tags: TagSelection } | null>(null);
@@ -204,14 +254,14 @@ export function DesktopWordPage({ q, w }: { q: string; w?: string }) {
 
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content}>
-      <DesktopSearchHeader query={q} tags={tags} onTagsChange={setTags} />
+      <DesktopSearchHeader query={q} dictionary={dictionary} tags={tags} onTagsChange={setTags} />
 
       <View style={styles.columns}>
         <View style={[styles.results, width >= ROOMY_WIDTH && styles.resultsRoomy]} accessibilityLabel="Results">
           <Text style={styles.resultLine}>
             {anchor.loading
               ? 'Looking up…'
-              : `${relatedCount} related word${relatedCount === 1 ? '' : 's'} · ${describeTags(tags)} · English`}
+              : `${relatedCount} related word${relatedCount === 1 ? '' : 's'} · ${describeTags(tags)} · ${dictionaryInfo(dictionary).label}`}
           </Text>
           {results && renderRow(results.self, 'self')}
           {results?.sections.map(({ group, items }) => {
@@ -247,12 +297,13 @@ export function DesktopWordPage({ q, w }: { q: string; w?: string }) {
 
         <View style={styles.article}>
           {article.loading && <WordSkeleton />}
+          {!article.loading && !article.data && <DictionaryUnavailable dictionary={dictionary} />}
           {!article.loading && article.data && (
             <FlatCards>
               <WordArticle
                 key={article.data.query}
                 data={article.data}
-                onOpenWord={(word) => router.push({ pathname: '/search', params: { q: word } })}
+                onOpenWord={(word) => router.push({ pathname: '/search', params: wordParams(word, dictionary) })}
               />
             </FlatCards>
           )}
@@ -343,6 +394,7 @@ const styles = StyleSheet.create({
   moreText: { fontSize: 14, fontWeight: '600', color: WordyColors.accent[600] },
   noResults: { paddingHorizontal: 12, fontSize: 14, color: WordyColors.neutral[500] },
 
+  entry: { flexBasis: 'auto', maxWidth: 920 },
   article: {
     flexGrow: 999,
     flexShrink: 1,

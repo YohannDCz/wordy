@@ -23,9 +23,16 @@ import {
 } from '@/constants/tokens';
 import type { FamilyMember, FamilyType, RankedDefinition, WordFamilyResult } from '@/data/api';
 import { isFavorite, toggleFavorite } from '@/data/favorites';
-import { useDiscoverWordFamily } from '@/data/word-source';
+import { isWordDictionary, type DictionaryId } from '@/data/dictionaries';
+import { wordParams } from '@/data/selected-dictionary';
+import { useDictionaryLookup, useDiscoverWordFamily } from '@/data/word-source';
 import { useWideLayout } from '@/hooks/use-wide-layout';
 import { Card } from './Card';
+import {
+  DictionaryEntryArticle,
+  DictionaryUnavailable,
+  useDictionaryEntry,
+} from './DictionaryEntryArticle';
 import {
   Chip,
   EtymologyCard,
@@ -257,21 +264,35 @@ function playAudio(url: string) {
 
 // ─── Word lookup hook ────────────────────────────
 
-/** Looks a word up with the platform's word source; `loading` until this word's answer arrives. */
-export function useWordResult(word: string): { data: WordFamilyResult | null; loading: boolean } {
+/**
+ * Looks a word up in English (or French) with the platform's word source;
+ * `loading` until this word's answer arrives, `data` null after that when the
+ * dictionary couldn't be reached.
+ */
+export function useWordResult(
+  word: string,
+  dictionary: DictionaryId = 'english',
+): { data: WordFamilyResult | null; loading: boolean } {
   const discoverWordFamily = useDiscoverWordFamily();
-  const [state, setState] = useState<{ word: string; data: WordFamilyResult | null }>({ word: '', data: null });
+  const lookupIn = useDictionaryLookup();
+  const key = `${dictionary}:${word}`;
+  const [state, setState] = useState<{ key: string; data: WordFamilyResult | null }>({ key: '', data: null });
   useEffect(() => {
     let cancelled = false; // ignore a slow answer for a word the user already left
-    discoverWordFamily(word).then((result) => {
-      if (!cancelled) setState({ word, data: result });
-    });
+    if (!word) return; // nothing to look up (the page shows another dictionary)
+    const answer = dictionary === 'english' ? discoverWordFamily(word) : lookupIn(dictionary, word);
+    answer.then(
+      (result) => {
+        if (!cancelled) setState({ key, data: result && !('kind' in result) ? result : null });
+      },
+      () => !cancelled && setState({ key, data: null }),
+    );
     return () => {
       cancelled = true;
     };
-  }, [word, discoverWordFamily]);
-  const loading = state.word !== word || state.data === null;
-  return { data: loading ? null : state.data, loading };
+  }, [key, word, dictionary, discoverWordFamily, lookupIn]);
+  const loading = !!word && state.key !== key;
+  return { data: loading || !word ? null : state.data, loading };
 }
 
 // ─── Loading skeleton ────────────────────────────
@@ -627,9 +648,11 @@ export interface ResultsViewProps {
   resultsPath: '/details';
   /** Show inline search bar in the nav header */
   showSearch?: boolean;
+  /** The dictionary to look the word up in (English by default). */
+  dictionary?: DictionaryId;
 }
 
-export default function ResultsView({ query, resultsPath, showSearch = false }: ResultsViewProps) {
+export default function ResultsView({ query, resultsPath, showSearch = false, dictionary = 'english' }: ResultsViewProps) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -657,14 +680,16 @@ export default function ResultsView({ query, resultsPath, showSearch = false }: 
     }
     touchStart.current = null;
   }, [router]);
-  const { data, loading } = useWordResult(query);
+  const wordPage = isWordDictionary(dictionary);
+  const { data, loading } = useWordResult(wordPage ? query : '', wordPage ? dictionary : 'english');
+  const entry = useDictionaryEntry(dictionary, wordPage ? '' : query);
 
   useEffect(() => {
     setSearchQuery(query);
   }, [query]);
 
-  const navigateToWord = (word: string) => {
-    router.push(`${resultsPath}?q=${encodeURIComponent(word)}`);
+  const navigateToWord = (word: string, inDictionary: DictionaryId = dictionary) => {
+    router.push({ pathname: resultsPath, params: wordParams(word, inDictionary) });
   };
 
   const handleSearch = () => {
@@ -707,9 +732,21 @@ export default function ResultsView({ query, resultsPath, showSearch = false }: 
         )}
       </View>
 
-      {loading && <WordSkeleton />}
-
-      {!loading && data && <WordArticle key={data.query} data={data} onOpenWord={navigateToWord} />}
+      {wordPage ? (
+        <>
+          {loading && <WordSkeleton />}
+          {!loading && data && <WordArticle key={data.query} data={data} onOpenWord={(w) => navigateToWord(w)} />}
+          {!loading && !data && <DictionaryUnavailable dictionary={dictionary} />}
+        </>
+      ) : (
+        <>
+          {entry.loading && <WordSkeleton />}
+          {!entry.loading && entry.data && (
+            <DictionaryEntryArticle dictionary={dictionary} data={entry.data} onOpen={navigateToWord} />
+          )}
+          {!entry.loading && !entry.data && <DictionaryUnavailable dictionary={dictionary} />}
+        </>
+      )}
     </ScrollView>
   );
 }

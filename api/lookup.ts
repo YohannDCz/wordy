@@ -3,9 +3,13 @@
  *
  * GET /api/lookup?q=unbreakable → the same WordFamilyResult the native app
  * builds from its bundled database (definitions, family and `details`).
- * GET /api/lookup?browse=1&nature=derived&category=adjective&affixes=un-,-able
- * → the words carrying those tags (BrowsedWord[]), for the desktop results list.
- * The database is unpacked by `npm install` (scripts/prepare-dictionary.js)
+ * GET /api/lookup?d=french&q=maison → the same, from the French database.
+ * GET /api/lookup?d=lexemes|phonemes|acronyms|medical&q=… → that dictionary's
+ * answer (LexemeResult, PhonemeResult or AbbreviationResult), from the English database.
+ * GET /api/lookup?browse=1&nature=derived&category=adjective (&d=french)
+ * → the words carrying those tags (BrowsedWord[]), for the Search tab's tag rows.
+ *
+ * The databases are unpacked by `npm install` (scripts/prepare-dictionary.js)
  * and shipped with the function through `includeFiles` in vercel.json.
  * Answers are cached on the CDN for a day.
  */
@@ -15,21 +19,28 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { deriveUsagePattern, fetchUrban } from '../src/data/api';
 import type { FamilyType, WordLevel, WordTags } from '../src/data/api';
+import { isDictionaryId, type DictionaryId } from '../src/data/dictionaries';
+import { lookupAbbreviation, lookupLexeme, lookupPhonemes } from '../src/data/dictionaries-db';
 import { browseWords, lookupWordFamily, type DictionaryDb } from '../src/data/dictionary-db';
 
-const DATABASE = path.join(process.cwd(), 'assets/dictionary/wordy-en.db');
+const DATABASES = {
+  en: path.join(process.cwd(), 'assets/dictionary/wordy-en.db'),
+  fr: path.join(process.cwd(), 'assets/dictionary/wordy-fr.db'),
+};
 const MAX_QUERY_LENGTH = 80;
 
-let db: DictionaryDb | undefined;
+const opened: Partial<Record<keyof typeof DATABASES, DictionaryDb>> = {};
 
-function openDatabase(): DictionaryDb {
+function openDatabase(language: keyof typeof DATABASES): DictionaryDb {
+  let db = opened[language];
   if (!db) {
-    const sqlite = new DatabaseSync(DATABASE, { readOnly: true });
+    const sqlite = new DatabaseSync(DATABASES[language], { readOnly: true });
     db = {
       async getAllAsync<T>(source: string, params: (string | number | null)[]) {
         return sqlite.prepare(source).all(...params) as T[];
       },
     };
+    opened[language] = db;
   }
   return db;
 }
@@ -51,7 +62,7 @@ function oneOf<T extends string>(value: string | null, allowed: T[]): T | undefi
   return allowed.includes(value as T) ? (value as T) : undefined;
 }
 
-async function browse(params: URLSearchParams, res: ServerResponse) {
+async function browse(params: URLSearchParams, dictionary: DictionaryId) {
   const tags: WordTags = {
     nature: oneOf(params.get('nature'), NATURES),
     category: oneOf(params.get('category'), CATEGORIES),
@@ -61,33 +72,48 @@ async function browse(params: URLSearchParams, res: ServerResponse) {
     .split(',')
     .filter((a) => /^-?[a-z]{1,12}-?$/.test(a))
     .slice(0, 4);
-  try {
-    send(res, 200, await browseWords(openDatabase(), tags, affixes), CACHE_DAY);
-  } catch (error) {
-    console.error('[lookup] browse', error);
-    send(res, 500, { error: 'Dictionary unavailable' }, 'no-store');
+  const french = dictionary === 'french';
+  return browseWords(openDatabase(french ? 'fr' : 'en'), tags, affixes, french ? 'fr' : 'en');
+}
+
+function lookup(dictionary: DictionaryId, query: string) {
+  switch (dictionary) {
+    case 'french':
+      return lookupWordFamily(openDatabase('fr'), query, { language: 'fr' });
+    case 'lexemes':
+      return lookupLexeme(openDatabase('en'), query);
+    case 'phonemes':
+      return lookupPhonemes(openDatabase('en'), query);
+    case 'acronyms':
+      return lookupAbbreviation(openDatabase('en'), query, false);
+    case 'medical':
+      return lookupAbbreviation(openDatabase('en'), query, true);
+    default:
+      return lookupWordFamily(openDatabase('en'), query, {
+        fetchSlang: fetchUrban,
+        deriveUsage: deriveUsagePattern,
+      });
   }
 }
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   const params = new URL(req.url ?? '/', 'http://localhost').searchParams;
-  if (params.has('browse')) {
-    await browse(params, res);
+  const requested = params.get('d') ?? 'english';
+  if (!isDictionaryId(requested)) {
+    send(res, 400, { error: 'Unknown dictionary' }, 'no-store');
     return;
   }
   const query = params.get('q')?.trim() ?? '';
-  if (!query || query.length > MAX_QUERY_LENGTH) {
+  const browsing = params.has('browse');
+  if (!browsing && (!query || query.length > MAX_QUERY_LENGTH)) {
     send(res, 400, { error: 'Pass a word as ?q=' }, 'no-store');
     return;
   }
   try {
-    const result = await lookupWordFamily(openDatabase(), query, {
-      fetchSlang: fetchUrban,
-      deriveUsage: deriveUsagePattern,
-    });
+    const result = browsing ? await browse(params, requested) : await lookup(requested, query);
     send(res, 200, result, CACHE_DAY);
   } catch (error) {
-    console.error('[lookup]', error);
+    console.error('[lookup]', requested, error);
     send(res, 500, { error: 'Dictionary unavailable' }, 'no-store');
   }
 }

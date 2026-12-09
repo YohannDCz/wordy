@@ -1,8 +1,9 @@
-# Offline English dictionary
+# Offline dictionaries
 
-Wordy looks words up in an SQLite dictionary instead of calling the
-dictionary APIs. `scripts/build-dictionary.py` builds it from two open
-sources. iOS and Android bundle the database with the app. A 95 MB database is
+Wordy looks words up in SQLite dictionaries instead of calling the
+dictionary APIs. `scripts/build-dictionary.py` builds the English one from two
+open sources, and `scripts/build-dictionary-fr.py` the French one from the
+French Wiktionary (see [French](#french)). iOS and Android bundle the database with the app. A 95 MB database is
 too heavy to ship to every browser, so on the web the same lookups run on the
 server, in the `api/lookup.ts` Vercel function.
 
@@ -11,20 +12,40 @@ server, in the `api/lookup.ts` Vercel function.
 | [Wiktionary](https://en.wiktionary.org), extracted by [wiktextract](https://github.com/tatuylonen/wiktextract) and published at [kaikki.org](https://kaikki.org/dictionary/English/) | Definitions, examples, part of speech, register tags, IPA, audio, etymology, word formation, synonyms, antonyms, homophones, derived words, abbreviations, hyphenation | CC BY-SA 4.0 |
 | [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict) | Phonemes, syllable counts, and extra homophones for ~135,000 words | BSD-style |
 
-**Attribution required:** the home screen credits Wiktionary, Urban Dictionary
-and the CMU dictionary. If the database is redistributed, it stays under
+**Attribution required:** the home screen credits Wiktionary, Wiktionnaire,
+Urban Dictionary and the CMU dictionary. If the database is redistributed, it stays under
 CC BY-SA 4.0.
+
+## The six dictionaries
+
+The sidebar (desktop) and a row of chips on the Search tab (phones) pick the
+dictionary. The choice is remembered (`wordy_dictionary` in AsyncStorage,
+`src/data/selected-dictionary.tsx`) and travels in the URL as `d=`
+(`/search?q=ran&d=lexemes`); a word without `d` is English.
+
+| Dictionary | Database | What a search shows | Code |
+|---|---|---|---|
+| **English** | English | The word page: definitions, related words, family, tag rows | `lookupWordFamily` |
+| **French** | French | The same word page, in French (`maisons` → `maison`) | `lookupWordFamily(…, { language: 'fr' })` |
+| **Lexemes** | English | The lemma and its forms (`ran` → run, runs, running, ran), alternative spellings, the other lemmas the word is a form of | `lookupLexeme` |
+| **Phonemes** | English | The CMU phonemes with the stressed one marked, IPA, respelling, syllables, homophones (same phonemes) and rhymes | `lookupPhonemes` |
+| **Acronyms** | English | What an acronym stands for, or the acronyms of a phrase (`blood pressure` → BP), and acronyms starting the same way | `lookupAbbreviation` |
+| **Abbreviations** (medical) | English | The same, limited to medical abbreviations | `lookupAbbreviation(…, true)` |
+
+The last four are in `src/data/dictionaries-db.ts`, their result types in
+`src/data/dictionaries.ts`, and their pages in
+`src/components/DictionaryEntryArticle.tsx`.
 
 ## In the app
 
 | Piece | Role |
 |---|---|
-| `data/dictionary/wordy-en-compact.sqlite.br` | The compact database, compressed with Brotli (22 MB) and committed |
-| `scripts/prepare-dictionary.js` | Runs on `npm install` (postinstall). Decompresses the `.br` to `assets/dictionary/wordy-en.db`, which git ignores. Skips the work when a `.sha256` stamp shows it is up to date |
+| `data/dictionary/wordy-en-compact.sqlite.br`, `wordy-fr-compact.sqlite.br` | The compact databases, compressed with Brotli (22 MB and 30 MB) and committed |
+| `scripts/prepare-dictionary.js` | Runs on `npm install` (postinstall). Decompresses each `.br` to `assets/dictionary/wordy-en.db` / `wordy-fr.db`, which git ignores. Skips the work when a `.sha256` stamp shows it is up to date |
 | `metro.config.js` | Adds `db` to Metro's asset extensions, so the database is bundled with the native app |
-| `src/data/word-source.native.tsx` | Wraps the app in expo-sqlite's `SQLiteProvider`. On first launch the bundled database is copied to the device, then `useDiscoverWordFamily()` returns the offline lookup. If the database can't be opened, the app falls back to the online API |
+| `src/data/word-source.native.tsx` | Wraps the app in expo-sqlite's `SQLiteProvider`. On first launch the bundled English database is copied to the device, then `useDiscoverWordFamily()` returns the offline lookup. If the database can't be opened, the app falls back to the online API. The French database is copied the first time a French word is looked up. `useDictionaryLookup()` looks a word up in any of the six dictionaries |
 | `src/data/word-source.tsx` | Web version: asks `/api/lookup` and caches the last 100 answers. If the endpoint isn't there (it answers with something other than JSON, as `expo start` does) or the request fails, it falls back to the online API (`discoverWordFamily` in `src/data/api.ts`) |
-| `api/lookup.ts` | Vercel function: `GET /api/lookup?q=word` runs `lookupWordFamily` on the database with Node's built-in `node:sqlite` (Node 22.13+, hence `engines` in `package.json`) and returns the JSON. `GET /api/lookup?browse=1&nature=derived&category=adjective&affixes=un-,-able` runs `browseWords` for the Search tab's tag rows. Answers are cached on the CDN for a day |
+| `api/lookup.ts` | Vercel function: `GET /api/lookup?q=word&d=french` looks a word up in a dictionary (`d` is one of `english`, the default, `french`, `lexemes`, `phonemes`, `acronyms`, `medical`). For English it runs `lookupWordFamily` on the database with Node's built-in `node:sqlite` (Node 22.13+, hence `engines` in `package.json`) and returns the JSON. `GET /api/lookup?browse=1&nature=derived&category=adjective&affixes=un-,-able` runs `browseWords` for the Search tab's tag rows. Answers are cached on the CDN for a day |
 | `vercel.json` | Builds the static web export, ships the database with the function (`includeFiles`), and sends every other path to the app |
 | `src/data/dictionary-db.ts` | `lookupWordFamily(db, word)`: definitions, root, word family and `details`, in the same `WordFamilyResult` shape as the online API. Urban Dictionary slang is still added when the network allows it, with a 3-second limit. `browseWords(db, tags, affixes)`: up to 40 words with the given nature / part of speech / level, those sharing an affix with the searched word first, then the most common (ranked by how many synonyms, antonyms and homophones they have) |
 | `src/data/respell.ts` | Turns CMU phonemes into a plain respelling: `AH0 N B R EY1 K AH0 B AH0 L` → `un-BRAY-kuh-bul` |
@@ -33,8 +54,8 @@ CC BY-SA 4.0.
 A lookup takes 15–45 ms on a laptop. Inflected forms resolve to their lemma
 (`ran` → `run`), and so does a case-different spelling (`Run` → `run`).
 
-**When you rebuild the database**, also change `DICTIONARY_VERSION` in
-`src/data/word-source.native.tsx`. Devices copy the bundled database once per
+**When you rebuild a database**, also change `ENGLISH_DATABASE` or
+`FRENCH_DATABASE` in `src/data/word-source.native.tsx`. Devices copy the bundled database once per
 file name, so a new name is what makes them copy the new one.
 
 ### On the web
@@ -113,9 +134,39 @@ Notes:
 | Dictionaries: acronyms, abbreviations (medical) | `abbreviations.type`, `abbreviations.is_medical` | |
 | Dictionaries: phonemes | `entries.phonemes` (ARPAbet) | |
 
-Not covered yet: the French dictionary (Kaikki publishes one, from the French
-Wiktionary, under the same licence, so the same script could be adapted) and a
-separate "lexemes" view.
+The French database answers the same features from the French Wiktionary's
+own labels; see [French](#french).
+
+## French
+
+`scripts/build-dictionary-fr.py` builds the French dictionary from the
+[Wiktionnaire](https://fr.wiktionary.org) extract published by kaikki.org,
+under the same licence (CC BY-SA 4.0), into the same schema as the English
+one, so the app reads it with the same code. iOS and Android bundle it (it
+works offline); the web asks `/api/lookup?d=french`.
+
+```bash
+curl -L -o dictionary-src/kaikki-fr.jsonl.gz https://kaikki.org/frwiktionary/Fran%C3%A7ais/kaikki.org-dictionary-Fran%C3%A7ais.jsonl.gz
+python3 scripts/build-dictionary-fr.py dictionary-src/kaikki-fr.jsonl.gz wordy-fr-compact.sqlite --compact
+node scripts/prepare-dictionary.js --compress fr wordy-fr-compact.sqlite
+```
+
+The download is about 390 MB; a build takes under two minutes.
+
+| | Compact (shipped) |
+|---|---|
+| Entries | 155,991 (98,913 with a recording, 145,305 with IPA) |
+| Definitions | 233,800, in French, at most 4 current senses per entry and one example each |
+| Relations | 96,267 synonyms, 14,613 antonyms, 14,446 homophones, 140,090 derived words (at most 15 of each kind) |
+| Forms | 443,036 inflections leading to their lemma (`cassons` → `casser`, `belles` → `beau`) |
+| Nature | 41,386 derived, 45,372 compound, 2,395 locutions verbales (shown as phrasal verbs) |
+| Level | 683 elevated (`soutenu`, `littéraire`, `poétique`), 5,983 informal (`familier`, `très familier`, `enfantin`), 1,922 slang (`argot`, `vulgaire`), from the senses shown |
+| Size | 121 MB, 30 MB as `.br` |
+
+The compact build keeps the words with a translation, or with two or more
+current senses and a recording, drops proper nouns, and keeps conjugations
+only for the verbs it keeps. Syllables are counted from the IPA. French words
+have no CMU phonemes, so the Phonemes dictionary stays English.
 
 ## Example queries
 

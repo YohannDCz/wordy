@@ -28,6 +28,8 @@ export interface DictionaryDb {
 }
 
 export interface LookupOptions {
+  /** The database's language: French skips the English affix guesses used to find a root. */
+  language?: 'en' | 'fr';
   /** Slang from Urban Dictionary; errors and timeouts are ignored. */
   fetchSlang?: (word: string) => Promise<UrbanDefinition[]>;
   /** Builds usage hints such as "to give smth"; see deriveUsagePattern in ./api. */
@@ -199,7 +201,12 @@ function rootCandidates(word: string): string[] {
 }
 
 /** The root Wiktionary records ("break" for "unbreakable"), else a guess by stripping affixes. */
-async function findRoot(db: DictionaryDb, headword: string, entries: EntryRow[]): Promise<string> {
+async function findRoot(
+  db: DictionaryDb,
+  headword: string,
+  entries: EntryRow[],
+  language: 'en' | 'fr' = 'en',
+): Promise<string> {
   // Only a real word-formation root: a clipping's source ("break" < "breakdown") is not one.
   const recorded = entries.find(
     (e) => e.nature && e.root && e.root.toLowerCase() !== headword.toLowerCase(),
@@ -211,7 +218,7 @@ async function findRoot(db: DictionaryDb, headword: string, entries: EntryRow[])
     );
     if (exists.length > 0) return exists[0].word;
   }
-  const candidates = rootCandidates(headword.toLowerCase());
+  const candidates = language === 'en' ? rootCandidates(headword.toLowerCase()) : [];
   if (candidates.length === 0) return headword;
   const known = new Set(
     (await selectIn<{ w: string }>(db, (m) => `SELECT lower(word) AS w FROM entries WHERE word COLLATE NOCASE IN (${m})`, candidates))
@@ -583,6 +590,11 @@ async function buildDetails(
   };
 }
 
+// The compact French file stores Wikimedia Commons audio paths without this prefix.
+const COMMONS = 'https://upload.wikimedia.org/wikipedia/commons/';
+const audioUrlOf = (url: string | null | undefined) =>
+  url ? (/^https?:/.test(url) ? url : COMMONS + url) : undefined;
+
 /** Everything the detail page needs about `word`, from the offline dictionary. */
 export async function lookupWordFamily(
   db: DictionaryDb,
@@ -598,7 +610,7 @@ export async function lookupWordFamily(
   const found = entries.length > 0;
   const [definitions, root] = await Promise.all([
     buildDefinitions(db, headword, entries, options),
-    found ? findRoot(db, headword, entries) : Promise.resolve(headword),
+    found ? findRoot(db, headword, entries, options.language) : Promise.resolve(headword),
   ]);
   const details = await buildDetails(db, headword, entries, root);
   const [family, urban] = await Promise.all([
@@ -615,7 +627,7 @@ export async function lookupWordFamily(
     root,
     category: !found && urban.length > 0 ? 'slang' : 'standard',
     phonetic: withIpa ? (withIpa.ipa_us ?? withIpa.ipa_uk ?? undefined) : undefined,
-    audioUrl: entries.find((e) => e.audio_url)?.audio_url ?? undefined,
+    audioUrl: audioUrlOf(entries.find((e) => e.audio_url)?.audio_url),
     definitions,
     family,
     details,
@@ -635,12 +647,16 @@ export async function browseWords(
   db: DictionaryDb,
   tags: WordTags,
   affixes: string[] = [],
+  language: 'en' | 'fr' = 'en',
 ): Promise<BrowsedWord[]> {
-  const where: string[] = ["e.word NOT GLOB '*[^a-z -]*'"];
+  // Lowercase words only: no acronyms or proper nouns (French keeps its accented letters).
+  const where: string[] = [language === 'fr' ? "e.word NOT GLOB '*[A-Z0-9.]*'" : "e.word NOT GLOB '*[^a-z -]*'"];
   const params: (string | number)[] = [];
-  // Phrasal verbs are several words with no CMU pronunciation; otherwise keep
-  // single words the CMU dictionary knows, which leaves out rare entries.
-  if (tags.nature !== 'phrasal') where.push('e.word_count = 1', 'e.phonemes IS NOT NULL');
+  // Phrasal verbs are several words with no recorded pronunciation; otherwise keep
+  // single words with one (CMU in English, IPA in French), which leaves out rare entries.
+  if (tags.nature !== 'phrasal') {
+    where.push('e.word_count = 1', language === 'fr' ? 'e.ipa_us IS NOT NULL' : 'e.phonemes IS NOT NULL');
+  }
   if (tags.nature) {
     where.push('e.nature = ?');
     params.push(tags.nature);

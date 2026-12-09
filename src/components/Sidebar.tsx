@@ -5,9 +5,11 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { usePathname, useRouter } from 'expo-router';
+import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
 
 import { WordyColors, WordyRadii } from '@/constants/tokens';
+import { DICTIONARIES, type DictionaryId } from '@/data/dictionaries';
+import { useSelectedDictionary, wordParams } from '@/data/selected-dictionary';
 import { RelatedFilterControls } from './RelatedFilterControls';
 
 const NAV = [
@@ -15,17 +17,6 @@ const NAV = [
   { href: '/search', label: 'Search', icon: 'search-outline', activeIcon: 'search' },
   { href: '/favorites', label: 'Favorites', icon: 'heart-outline', activeIcon: 'heart' },
 ] as const;
-
-// As in the design. English is the dictionary the app has; the others are planned
-// (screen readers announce them as coming soon).
-const DICTIONARIES = [
-  { label: 'Lexemes', hint: '' },
-  { label: 'Phonemes', hint: '' },
-  { label: 'Acronyms', hint: '' },
-  { label: 'Abbreviations', hint: 'medical' },
-  { label: 'French', hint: 'FR' },
-  { label: 'English', hint: 'EN', available: true },
-];
 
 const SectionLabel = ({ children }: { children: string }) => (
   <Text style={styles.sectionLabel} accessibilityRole="header">
@@ -36,6 +27,16 @@ const SectionLabel = ({ children }: { children: string }) => (
 export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { q } = useGlobalSearchParams<{ q?: string }>();
+  const { dictionary, setDictionary } = useSelectedDictionary();
+
+  // Picking a dictionary looks the searched word up in it, or opens the Search tab.
+  const pickDictionary = (id: DictionaryId) => {
+    setDictionary(id);
+    const word = pathname === '/search' && typeof q === 'string' ? q : '';
+    if (word) router.replace({ pathname: '/search', params: wordParams(word, id) });
+    else router.navigate('/search');
+  };
 
   return (
     <ScrollView style={styles.sidebar} contentContainerStyle={styles.content}>
@@ -74,20 +75,29 @@ export function Sidebar() {
         <View style={styles.sectionPad}>
           <SectionLabel>Dictionaries</SectionLabel>
         </View>
-        {DICTIONARIES.map((d) => (
-          <View
-            key={d.label}
-            style={[styles.navItem, styles.dictItem, d.available && styles.navItemActive]}
-            accessibilityLabel={d.available ? `${d.label} dictionary` : `${d.label} dictionary, coming soon`}
-            accessibilityState={{ selected: !!d.available, disabled: !d.available }}>
-            <Text numberOfLines={1} style={[styles.navText, styles.dictLabel, d.available && styles.navTextActive]}>
-              {d.label}
-            </Text>
-            <Text numberOfLines={1} style={[styles.dictHint, d.available && styles.dictHintActive]}>
-              {d.hint}
-            </Text>
-          </View>
-        ))}
+        {DICTIONARIES.map((d) => {
+          const active = d.id === dictionary;
+          return (
+            <Pressable
+              key={d.id}
+              onPress={() => pickDictionary(d.id)}
+              accessibilityRole="button"
+              accessibilityLabel={`${d.label} dictionary${d.hint ? `, ${d.hint}` : ''}`}
+              accessibilityState={{ selected: active }}
+              style={({ hovered }: { hovered?: boolean }) => [
+                styles.navItem,
+                styles.dictItem,
+                active ? styles.navItemActive : hovered && styles.navItemHover,
+              ]}>
+              <Text numberOfLines={1} style={[styles.navText, styles.dictLabel, active && styles.navTextActive]}>
+                {d.label}
+              </Text>
+              <Text numberOfLines={1} style={[styles.dictHint, active && styles.dictHintActive]}>
+                {d.hint}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       <View style={[styles.group, styles.sectionPad, styles.filters]}>
