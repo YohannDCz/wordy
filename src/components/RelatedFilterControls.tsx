@@ -1,5 +1,5 @@
 /**
- * Controls for "Filter related words": All / Letters / Syllables, then a
+ * Controls for "Filter related words": Letters / Syllables, then a
  * letter-difference range or syllable buttons. The `sidebar` variant follows
  * the desktop design (full-width segments, a range slider on web); the
  * `inline` variant sits inside the word page's related-words card.
@@ -16,7 +16,6 @@ import {
 } from '@/data/related-filters';
 
 const MODES: { mode: FilterMode; label: string }[] = [
-  { mode: 'any', label: 'All' },
   { mode: 'letters', label: 'Letters' },
   { mode: 'syllables', label: 'Syllables' },
 ];
@@ -72,7 +71,7 @@ export function RelatedFilterControls({ variant }: { variant: 'sidebar' | 'inlin
               accessibilityRole="radio"
               accessibilityState={{ checked: active }}
               style={[styles.segmentItem, sidebar && styles.segmentItemFull, active && styles.segmentItemActive]}>
-              <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{label}</Text>
+              <Text style={[styles.segmentText, sidebar && styles.segmentTextFull, active && styles.segmentTextActive]}>{label}</Text>
             </Pressable>
           );
         })}
@@ -140,6 +139,7 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   segmentText: { fontSize: 13, color: WordyColors.neutral[500] },
+  segmentTextFull: { fontSize: 14 },
   segmentTextActive: { fontWeight: '600', color: WordyColors.neutral[900] },
 
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },

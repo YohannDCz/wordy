@@ -16,7 +16,8 @@ const NAV = [
   { href: '/favorites', label: 'Favorites', icon: 'heart-outline', activeIcon: 'heart' },
 ] as const;
 
-// English is the dictionary the app has; the others in the design are planned.
+// As in the design. English is the dictionary the app has; the others are planned
+// (screen readers announce them as coming soon).
 const DICTIONARIES = [
   { label: 'Lexemes', hint: '' },
   { label: 'Phonemes', hint: '' },
@@ -77,14 +78,13 @@ export function Sidebar() {
           <View
             key={d.label}
             style={[styles.navItem, styles.dictItem, d.available && styles.navItemActive]}
+            accessibilityLabel={d.available ? `${d.label} dictionary` : `${d.label} dictionary, coming soon`}
             accessibilityState={{ selected: !!d.available, disabled: !d.available }}>
-            <Text
-              numberOfLines={1}
-              style={[styles.navText, styles.dictLabel, d.available ? styles.navTextActive : styles.dictSoon]}>
+            <Text numberOfLines={1} style={[styles.navText, styles.dictLabel, d.available && styles.navTextActive]}>
               {d.label}
             </Text>
-            <Text numberOfLines={1} style={[styles.dictHint, d.available && styles.navTextActive]}>
-              {d.available ? d.hint : d.hint ? `${d.hint} · soon` : 'soon'}
+            <Text numberOfLines={1} style={[styles.dictHint, d.available && styles.dictHintActive]}>
+              {d.hint}
             </Text>
           </View>
         ))}
@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
   navTextActive: { fontWeight: '600', color: WordyColors.primary[700] },
   dictItem: { justifyContent: 'space-between', gap: 8 },
   dictLabel: { flexShrink: 1 },
-  dictSoon: { color: WordyColors.neutral[500] },
-  dictHint: { flexShrink: 0, fontSize: 11, color: WordyColors.neutral[500] },
+  dictHint: { flexShrink: 0, fontSize: 12, color: WordyColors.neutral[500] },
+  dictHintActive: { fontWeight: '500', color: WordyColors.primary[700] },
   filters: { gap: 12 },
 });
