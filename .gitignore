@@ -17,3 +17,6 @@ dictionary-src/
 assets/dictionary/*.db
 assets/dictionary/*.sha256
 assets/dictionary/*.tmp
+
+# Python bytecode
+__pycache__/

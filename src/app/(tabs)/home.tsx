@@ -13,6 +13,8 @@ import { useRouter } from 'expo-router';
 
 import { WordyColors, WordyRadii, contentContainerStyle } from '@/constants/tokens';
 import { getRandomWords } from '@/data/api';
+import { dictionaryInfo } from '@/data/dictionaries';
+import { useSelectedDictionary } from '@/data/selected-dictionary';
 import { useOpenWord } from '@/hooks/use-wide-layout';
 
 export default function HomeScreen() {
@@ -20,7 +22,13 @@ export default function HomeScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const maxChips = Math.min(8, Math.max(3, Math.floor((Math.min(width, 680) - 48) / 100)));
-  const randomWords = useMemo(() => getRandomWords(maxChips), [maxChips]);
+  const { dictionary } = useSelectedDictionary();
+  const info = dictionaryInfo(dictionary);
+  // English suggests random words; the other dictionaries, words they have.
+  const randomWords = useMemo(
+    () => (dictionary === 'english' ? getRandomWords(maxChips) : info.examples.slice(0, maxChips)),
+    [maxChips, dictionary, info],
+  );
 
   const handleSearch = useOpenWord();
 
@@ -40,10 +48,14 @@ export default function HomeScreen() {
         {/* Search bar — navigates to search tab on tap */}
         <Pressable onPress={() => router.navigate('/search')} style={styles.searchBar}>
           <Text style={styles.searchIcon}>{'🔍'}</Text>
-          <Text style={styles.searchPlaceholder}>Type a word to explore...</Text>
+          <Text style={styles.searchPlaceholder}>
+            {dictionary === 'english' ? 'Type a word to explore...' : info.placeholder}
+          </Text>
         </Pressable>
 
-        <Text style={styles.suggestLabel}>Try these words</Text>
+        <Text style={styles.suggestLabel}>
+          {dictionary === 'english' ? 'Try these words' : `Try these · ${info.label}`}
+        </Text>
         <View style={styles.suggestRow}>
           {randomWords.map((w) => (
             <Pressable
@@ -69,6 +81,13 @@ export default function HomeScreen() {
             onPress={() => Linking.openURL('https://en.wiktionary.org')}>
             Wiktionary
           </Text>{' '}
+          and{' '}
+          <Text
+            accessibilityRole="link"
+            style={styles.creditsLink}
+            onPress={() => Linking.openURL('https://fr.wiktionary.org')}>
+            Wiktionnaire
+          </Text>{' '}
           (
           <Text
             accessibilityRole="link"
@@ -76,7 +95,7 @@ export default function HomeScreen() {
             onPress={() => Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/')}>
             CC BY-SA 4.0
           </Text>
-          ) and{' '}
+          ), and{' '}
           <Text
             accessibilityRole="link"
             style={styles.creditsLink}

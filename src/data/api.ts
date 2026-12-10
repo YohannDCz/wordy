@@ -304,6 +304,27 @@ export interface RelatedWord {
   /** Homonyms only: the part of speech and first definition that tell them apart. */
   pos?: string;
   gloss?: string;
+  /** Offline dictionary: what the desktop tag rows filter the word on. */
+  nature?: FamilyType;
+  poses?: string[];
+  levels?: WordLevel[];
+}
+
+/** The design's tag rows: one nature, one category (part of speech), one level. */
+export interface WordTags {
+  nature?: FamilyType;
+  category?: string; // noun, adjective, verb, adverb
+  level?: WordLevel;
+}
+
+/** A word of the desktop results list when browsing by tags. */
+export interface BrowsedWord {
+  word: string;
+  letters: number;
+  syllables?: number;
+  nature?: FamilyType;
+  pos: string;
+  levels: WordLevel[];
 }
 
 /** Attempt to extract the root from a word by stripping known prefixes/suffixes. */

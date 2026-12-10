@@ -8,6 +8,7 @@
  * object with `getAllAsync` works.
  */
 import type {
+  BrowsedWord,
   FamilyMember,
   FamilyType,
   RankedDefinition,
@@ -17,6 +18,7 @@ import type {
   WordDetails,
   WordFamilyResult,
   WordLevel,
+  WordTags,
 } from './api';
 import { respell } from './respell';
 
@@ -26,6 +28,8 @@ export interface DictionaryDb {
 }
 
 export interface LookupOptions {
+  /** The database's language: French skips the English affix guesses used to find a root. */
+  language?: 'en' | 'fr';
   /** Slang from Urban Dictionary; errors and timeouts are ignored. */
   fetchSlang?: (word: string) => Promise<UrbanDefinition[]>;
   /** Builds usage hints such as "to give smth"; see deriveUsagePattern in ./api. */
@@ -197,7 +201,12 @@ function rootCandidates(word: string): string[] {
 }
 
 /** The root Wiktionary records ("break" for "unbreakable"), else a guess by stripping affixes. */
-async function findRoot(db: DictionaryDb, headword: string, entries: EntryRow[]): Promise<string> {
+async function findRoot(
+  db: DictionaryDb,
+  headword: string,
+  entries: EntryRow[],
+  language: 'en' | 'fr' = 'en',
+): Promise<string> {
   // Only a real word-formation root: a clipping's source ("break" < "breakdown") is not one.
   const recorded = entries.find(
     (e) => e.nature && e.root && e.root.toLowerCase() !== headword.toLowerCase(),
@@ -209,7 +218,7 @@ async function findRoot(db: DictionaryDb, headword: string, entries: EntryRow[])
     );
     if (exists.length > 0) return exists[0].word;
   }
-  const candidates = rootCandidates(headword.toLowerCase());
+  const candidates = language === 'en' ? rootCandidates(headword.toLowerCase()) : [];
   if (candidates.length === 0) return headword;
   const known = new Set(
     (await selectIn<{ w: string }>(db, (m) => `SELECT lower(word) AS w FROM entries WHERE word COLLATE NOCASE IN (${m})`, candidates))
@@ -426,16 +435,37 @@ const countLetters = (word: string) => word.replace(/[^\p{L}]/gu, '').length;
 
 /** Letters and syllables for each related word, so the tabs can be filtered. */
 async function describeWords(db: DictionaryDb, words: string[]): Promise<Map<string, RelatedWord>> {
-  const rows = await selectIn<{ word: string; letters: number; syllables: number | null }>(
+  const rows = await selectIn<{
+    word: string;
+    letters: number;
+    syllables: number | null;
+    nature: FamilyType | null;
+    poses: string | null;
+    is_slang: number;
+    is_informal: number;
+    is_elevated: number;
+  }>(
     db,
-    (m) => `SELECT word, letters, max(syllables) AS syllables FROM entries
-            WHERE word COLLATE NOCASE IN (${m}) GROUP BY word`,
+    (m) => `SELECT word, letters, max(syllables) AS syllables, max(nature) AS nature,
+                   group_concat(DISTINCT pos) AS poses,
+                   max(is_slang) AS is_slang, max(is_informal) AS is_informal, max(is_elevated) AS is_elevated
+            FROM entries WHERE word COLLATE NOCASE IN (${m}) GROUP BY word`,
     words,
   );
   const known = new Map(rows.map((r) => [r.word.toLowerCase(), r]));
   return new Map(words.map((w) => {
     const row = known.get(w.toLowerCase());
-    return [w, { word: w, letters: row?.letters ?? countLetters(w), syllables: row?.syllables ?? undefined }];
+    const described: RelatedWord = {
+      word: w,
+      letters: row?.letters ?? countLetters(w),
+      syllables: row?.syllables ?? undefined,
+    };
+    if (row) {
+      described.nature = row.nature ?? undefined;
+      described.poses = row.poses ? row.poses.split(',') : undefined;
+      described.levels = levelsOf(row);
+    }
+    return [w, described];
   }));
 }
 
@@ -465,6 +495,9 @@ async function findHomonyms(
         syllables: e.syllables ?? undefined,
         pos: e.pos,
         gloss: glossOf.get(e.id),
+        nature: e.nature ?? undefined,
+        poses: [e.pos],
+        levels: levelsOf(e),
       });
     }
   }
@@ -557,6 +590,11 @@ async function buildDetails(
   };
 }
 
+// The compact French file stores Wikimedia Commons audio paths without this prefix.
+const COMMONS = 'https://upload.wikimedia.org/wikipedia/commons/';
+const audioUrlOf = (url: string | null | undefined) =>
+  url ? (/^https?:/.test(url) ? url : COMMONS + url) : undefined;
+
 /** Everything the detail page needs about `word`, from the offline dictionary. */
 export async function lookupWordFamily(
   db: DictionaryDb,
@@ -572,7 +610,7 @@ export async function lookupWordFamily(
   const found = entries.length > 0;
   const [definitions, root] = await Promise.all([
     buildDefinitions(db, headword, entries, options),
-    found ? findRoot(db, headword, entries) : Promise.resolve(headword),
+    found ? findRoot(db, headword, entries, options.language) : Promise.resolve(headword),
   ]);
   const details = await buildDetails(db, headword, entries, root);
   const [family, urban] = await Promise.all([
@@ -589,9 +627,85 @@ export async function lookupWordFamily(
     root,
     category: !found && urban.length > 0 ? 'slang' : 'standard',
     phonetic: withIpa ? (withIpa.ipa_us ?? withIpa.ipa_uk ?? undefined) : undefined,
-    audioUrl: entries.find((e) => e.audio_url)?.audio_url ?? undefined,
+    audioUrl: audioUrlOf(entries.find((e) => e.audio_url)?.audio_url),
     definitions,
     family,
     details,
   };
+}
+
+const MAX_BROWSED = 40;
+
+/**
+ * Words carrying the given tags, for the desktop results list: the most
+ * common first (number of synonyms, antonyms and homophones recorded is a
+ * good stand-in for how common a word is), and words sharing one of
+ * `affixes` (e.g. the "-able" of "unbreakable") before the others.
+ * Slang and informal words only show up when that level is asked for.
+ */
+export async function browseWords(
+  db: DictionaryDb,
+  tags: WordTags,
+  affixes: string[] = [],
+  language: 'en' | 'fr' = 'en',
+): Promise<BrowsedWord[]> {
+  // Lowercase words only: no acronyms or proper nouns (French keeps its accented letters).
+  const where: string[] = [language === 'fr' ? "e.word NOT GLOB '*[A-Z0-9.]*'" : "e.word NOT GLOB '*[^a-z -]*'"];
+  const params: (string | number)[] = [];
+  // Phrasal verbs are several words with no recorded pronunciation; otherwise keep
+  // single words with one (CMU in English, IPA in French), which leaves out rare entries.
+  if (tags.nature !== 'phrasal') {
+    where.push('e.word_count = 1', language === 'fr' ? 'e.ipa_us IS NOT NULL' : 'e.phonemes IS NOT NULL');
+  }
+  if (tags.nature) {
+    where.push('e.nature = ?');
+    params.push(tags.nature);
+  }
+  if (tags.category) {
+    where.push('e.pos = ?');
+    params.push(tags.category);
+  }
+  if (tags.level === 'elevated') where.push('e.is_elevated = 1');
+  if (tags.level === 'informal') where.push('e.is_informal = 1');
+  if (tags.level === 'slang') where.push('e.is_slang = 1');
+  if (tags.level !== 'slang') where.push('e.is_slang = 0');
+  if (!tags.level) where.push('e.is_informal = 0');
+
+  const shared = affixes.slice(0, 4);
+  const affixMatches = shared.map(() => 'e.morphology LIKE ?');
+  const affixRank = affixMatches.length > 0 ? `(${affixMatches.join(' OR ')})` : '0';
+
+  const rows = await db.getAllAsync<{
+    word: string;
+    pos: string;
+    letters: number;
+    syllables: number | null;
+    nature: FamilyType | null;
+    is_slang: number;
+    is_informal: number;
+    is_elevated: number;
+  }>(
+    `SELECT e.word, e.pos, e.letters, e.syllables, e.nature, e.is_slang, e.is_informal, e.is_elevated,
+            ${affixRank} AS shared,
+            (SELECT count(*) FROM relations r WHERE r.entry_id = e.id) AS common
+     FROM entries e WHERE ${where.join(' AND ')}
+     ORDER BY shared DESC, common DESC LIMIT ${MAX_BROWSED * 2}`,
+    [...shared.map((a) => `%${JSON.stringify(a)}%`), ...params],
+  );
+  const seen = new Set<string>();
+  const words: BrowsedWord[] = [];
+  for (const row of rows) {
+    if (seen.has(row.word)) continue; // one row per word, whatever its etymologies
+    seen.add(row.word);
+    words.push({
+      word: row.word,
+      letters: row.letters,
+      syllables: row.syllables ?? undefined,
+      nature: row.nature ?? undefined,
+      pos: row.pos,
+      levels: levelsOf(row),
+    });
+    if (words.length === MAX_BROWSED) break;
+  }
+  return words;
 }

@@ -6,6 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { WordyColors, WordyRadii, contentContainerStyle } from '@/constants/tokens';
 import { getFavorites, toggleFavorite } from '@/data/favorites';
+import { isWordDictionary } from '@/data/dictionaries';
+import { useSelectedDictionary } from '@/data/selected-dictionary';
 import { useOpenWord } from '@/hooks/use-wide-layout';
 
 export default function FavoritesScreen() {
@@ -19,7 +21,9 @@ export default function FavoritesScreen() {
     }, []),
   );
 
-  const handlePress = openWord;
+  // Favorites are saved from word pages: open them in English or French, whichever is selected.
+  const { dictionary } = useSelectedDictionary();
+  const handlePress = (word: string) => openWord(word, isWordDictionary(dictionary) ? dictionary : 'english');
 
   const handleRemove = async (word: string) => {
     await toggleFavorite(word);

@@ -23,9 +23,16 @@ import {
 } from '@/constants/tokens';
 import type { FamilyMember, FamilyType, RankedDefinition, WordFamilyResult } from '@/data/api';
 import { isFavorite, toggleFavorite } from '@/data/favorites';
-import { useDiscoverWordFamily } from '@/data/word-source';
+import { isWordDictionary, type DictionaryId } from '@/data/dictionaries';
+import { wordParams } from '@/data/selected-dictionary';
+import { useDictionaryLookup, useDiscoverWordFamily } from '@/data/word-source';
 import { useWideLayout } from '@/hooks/use-wide-layout';
 import { Card } from './Card';
+import {
+  DictionaryEntryArticle,
+  DictionaryUnavailable,
+  useDictionaryEntry,
+} from './DictionaryEntryArticle';
 import {
   Chip,
   EtymologyCard,
@@ -37,14 +44,30 @@ import {
 
 // ─── Definition Row ──────────────────────────────
 
-function DefinitionRow({ item, index, isLast }: { item: RankedDefinition; index: number; isLast?: boolean }) {
+function DefinitionRow({
+  item,
+  index,
+  isLast,
+  lowercasePos,
+  maxLines,
+}: {
+  item: RankedDefinition;
+  index: number;
+  isLast?: boolean;
+  /** The desktop design writes the part of speech in lowercase ("adjective"). */
+  lowercasePos?: boolean;
+  /** Folds long texts (Urban Dictionary entries can be whole paragraphs). */
+  maxLines?: number;
+}) {
   const colors = posColor(item.partOfSpeech);
   return (
     <View style={[defRowStyles.container, isLast && { borderBottomWidth: 0 }]}>
       <View style={defRowStyles.header}>
         <Text style={defRowStyles.index}>{index + 1}</Text>
         <View style={[defRowStyles.posChip, { backgroundColor: colors.bg }]}>
-          <Text style={[defRowStyles.posText, { color: colors.text }]}>{item.partOfSpeech}</Text>
+          <Text style={[defRowStyles.posText, lowercasePos && defRowStyles.posTextPlain, { color: colors.text }]}>
+            {lowercasePos ? item.partOfSpeech.toLowerCase() : item.partOfSpeech}
+          </Text>
         </View>
         {item.usage && (
           <View style={defRowStyles.usageChip}>
@@ -52,10 +75,10 @@ function DefinitionRow({ item, index, isLast }: { item: RankedDefinition; index:
           </View>
         )}
       </View>
-      <Text style={defRowStyles.definition}>{item.definition}</Text>
+      <Text style={defRowStyles.definition} numberOfLines={maxLines}>{item.definition}</Text>
       {item.example ? (
         <View style={defRowStyles.exampleBox}>
-          <Text style={defRowStyles.example}>{item.example}</Text>
+          <Text style={defRowStyles.example} numberOfLines={maxLines}>{item.example}</Text>
         </View>
       ) : null}
     </View>
@@ -81,6 +104,7 @@ const defRowStyles = StyleSheet.create({
     fontWeight: '600',
     textTransform: 'capitalize',
   },
+  posTextPlain: { textTransform: 'none' },
   usageChip: {
     paddingHorizontal: 8,
     paddingVertical: 2,
@@ -107,6 +131,36 @@ const defRowStyles = StyleSheet.create({
     color: WordyColors.neutral[500],
   },
 });
+
+// ─── Definitions & examples (desktop) ────────────
+
+const WIDE_DEFINITIONS_SHOWN = 8;
+
+/** The desktop design's "Definitions & examples": every definition, numbered, with its example. */
+function DefinitionsAndExamples({ definitions }: { definitions: RankedDefinition[] }) {
+  const [showAll, setShowAll] = useState(false);
+  if (definitions.length === 0) return null;
+  const shown = showAll ? definitions : definitions.slice(0, WIDE_DEFINITIONS_SHOWN);
+  return (
+    <Card>
+      <Text style={rStyles.sectionLabel} accessibilityRole="header">
+        DEFINITIONS & EXAMPLES
+      </Text>
+      <View>
+        {shown.map((def, i) => (
+          <DefinitionRow key={i} item={def} index={i} lowercasePos maxLines={showAll ? undefined : 4} />
+        ))}
+      </View>
+      {definitions.length > WIDE_DEFINITIONS_SHOWN && (
+        <Pressable onPress={() => setShowAll((v) => !v)} hitSlop={8} accessibilityRole="button">
+          <Text style={rStyles.showAll}>
+            {showAll ? 'Show fewer' : `Show all ${definitions.length} definitions`}
+          </Text>
+        </Pressable>
+      )}
+    </Card>
+  );
+}
 
 // ─── Family Member Row ───────────────────────────
 
@@ -210,21 +264,35 @@ function playAudio(url: string) {
 
 // ─── Word lookup hook ────────────────────────────
 
-/** Looks a word up with the platform's word source; `loading` until this word's answer arrives. */
-export function useWordResult(word: string): { data: WordFamilyResult | null; loading: boolean } {
+/**
+ * Looks a word up in English (or French) with the platform's word source;
+ * `loading` until this word's answer arrives, `data` null after that when the
+ * dictionary couldn't be reached.
+ */
+export function useWordResult(
+  word: string,
+  dictionary: DictionaryId = 'english',
+): { data: WordFamilyResult | null; loading: boolean } {
   const discoverWordFamily = useDiscoverWordFamily();
-  const [state, setState] = useState<{ word: string; data: WordFamilyResult | null }>({ word: '', data: null });
+  const lookupIn = useDictionaryLookup();
+  const key = `${dictionary}:${word}`;
+  const [state, setState] = useState<{ key: string; data: WordFamilyResult | null }>({ key: '', data: null });
   useEffect(() => {
     let cancelled = false; // ignore a slow answer for a word the user already left
-    discoverWordFamily(word).then((result) => {
-      if (!cancelled) setState({ word, data: result });
-    });
+    if (!word) return; // nothing to look up (the page shows another dictionary)
+    const answer = dictionary === 'english' ? discoverWordFamily(word) : lookupIn(dictionary, word);
+    answer.then(
+      (result) => {
+        if (!cancelled) setState({ key, data: result && !('kind' in result) ? result : null });
+      },
+      () => !cancelled && setState({ key, data: null }),
+    );
     return () => {
       cancelled = true;
     };
-  }, [word, discoverWordFamily]);
-  const loading = state.word !== word || state.data === null;
-  return { data: loading ? null : state.data, loading };
+  }, [key, word, dictionary, discoverWordFamily, lookupIn]);
+  const loading = !!word && state.key !== key;
+  return { data: loading || !word ? null : state.data, loading };
 }
 
 // ─── Loading skeleton ────────────────────────────
@@ -268,13 +336,14 @@ export function WordSkeleton() {
   );
 }
 
-// ─── Word article (heading → etymology) ──────────
+// ─── Word article ────────────────────────────────
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * Everything about one word: heading and tags, morphology, definitions,
- * related words, family and etymology. Used by the stacked word page and by
+ * related words, family and etymology. Wide windows follow the desktop design:
+ * morphology, related words, etymology, then every definition with its example. Used by the stacked word page and by
  * the desktop results view. Give it `key={data.query}` so its tabs reset.
  */
 export function WordArticle({ data, onOpenWord }: { data: WordFamilyResult; onOpenWord: (word: string) => void }) {
@@ -371,8 +440,8 @@ export function WordArticle({ data, onOpenWord }: { data: WordFamilyResult; onOp
             />
           )}
 
-          {/* Definitions card */}
-          {data.definitions.length > 0 && (() => {
+          {/* Definitions card (stacked layout; the desktop lists them after the etymology) */}
+          {!wide && data.definitions.length > 0 && (() => {
             let catFiltered = defPosFilter === 'all'
               ? data.definitions
               : data.definitions.filter((d) => d.partOfSpeech === defPosFilter);
@@ -457,6 +526,10 @@ export function WordArticle({ data, onOpenWord }: { data: WordFamilyResult; onOp
               </Pressable>
             </View>
           )}
+
+          {/* Desktop order from the design: etymology, then definitions & examples */}
+          {wide && data.details && <EtymologyCard key={`etymology-${data.query}`} etymology={data.details.etymology} />}
+          {wide && <DefinitionsAndExamples key={`definitions-${data.query}`} definitions={data.definitions} />}
 
           {/* Word family */}
           {data.family.length > 0 && (() => {
@@ -562,7 +635,7 @@ export function WordArticle({ data, onOpenWord }: { data: WordFamilyResult; onOp
             );
           })()}
 
-          {data.details && <EtymologyCard key={`etymology-${data.query}`} etymology={data.details.etymology} />}
+          {!wide && data.details && <EtymologyCard key={`etymology-${data.query}`} etymology={data.details.etymology} />}
     </>
   );
 }
@@ -575,9 +648,11 @@ export interface ResultsViewProps {
   resultsPath: '/details';
   /** Show inline search bar in the nav header */
   showSearch?: boolean;
+  /** The dictionary to look the word up in (English by default). */
+  dictionary?: DictionaryId;
 }
 
-export default function ResultsView({ query, resultsPath, showSearch = false }: ResultsViewProps) {
+export default function ResultsView({ query, resultsPath, showSearch = false, dictionary = 'english' }: ResultsViewProps) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -605,14 +680,16 @@ export default function ResultsView({ query, resultsPath, showSearch = false }: 
     }
     touchStart.current = null;
   }, [router]);
-  const { data, loading } = useWordResult(query);
+  const wordPage = isWordDictionary(dictionary);
+  const { data, loading } = useWordResult(wordPage ? query : '', wordPage ? dictionary : 'english');
+  const entry = useDictionaryEntry(dictionary, wordPage ? '' : query);
 
   useEffect(() => {
     setSearchQuery(query);
   }, [query]);
 
-  const navigateToWord = (word: string) => {
-    router.push(`${resultsPath}?q=${encodeURIComponent(word)}`);
+  const navigateToWord = (word: string, inDictionary: DictionaryId = dictionary) => {
+    router.push({ pathname: resultsPath, params: wordParams(word, inDictionary) });
   };
 
   const handleSearch = () => {
@@ -655,9 +732,21 @@ export default function ResultsView({ query, resultsPath, showSearch = false }: 
         )}
       </View>
 
-      {loading && <WordSkeleton />}
-
-      {!loading && data && <WordArticle key={data.query} data={data} onOpenWord={navigateToWord} />}
+      {wordPage ? (
+        <>
+          {loading && <WordSkeleton />}
+          {!loading && data && <WordArticle key={data.query} data={data} onOpenWord={(w) => navigateToWord(w)} />}
+          {!loading && !data && <DictionaryUnavailable dictionary={dictionary} />}
+        </>
+      ) : (
+        <>
+          {entry.loading && <WordSkeleton />}
+          {!entry.loading && entry.data && (
+            <DictionaryEntryArticle dictionary={dictionary} data={entry.data} onOpen={navigateToWord} />
+          )}
+          {!entry.loading && !entry.data && <DictionaryUnavailable dictionary={dictionary} />}
+        </>
+      )}
     </ScrollView>
   );
 }
@@ -735,6 +824,7 @@ const rStyles = StyleSheet.create({
     letterSpacing: 1,
     color: WordyColors.neutral[500],
   },
+  showAll: { fontSize: 14, fontWeight: '600', color: WordyColors.accent[600] },
   defHeader: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -2,6 +2,9 @@ import { useCallback } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 
+import type { DictionaryId } from '@/data/dictionaries';
+import { useSelectedDictionary, wordParams } from '@/data/selected-dictionary';
+
 /** From this width, the web app uses the desktop design: sidebar, results list beside the word. */
 export const WIDE_BREAKPOINT = 1024;
 
@@ -12,19 +15,20 @@ export function useWideLayout(): boolean {
 }
 
 /**
- * Opens a word page: in the desktop layout it is the Search tab's results +
- * article view, elsewhere the stacked details screen.
+ * Opens a word page, in the selected dictionary unless another is given: in
+ * the desktop layout it is the Search tab's results + article view, elsewhere
+ * the stacked details screen.
  */
-export function useOpenWord(): (word: string) => void {
+export function useOpenWord(): (word: string, dictionary?: DictionaryId) => void {
   const router = useRouter();
   const wide = useWideLayout();
+  const { dictionary: selected } = useSelectedDictionary();
   return useCallback(
-    (word: string) => {
+    (word: string, dictionary: DictionaryId = selected) => {
       const q = word.trim();
       if (!q) return;
-      if (wide) router.push({ pathname: '/search', params: { q } });
-      else router.push({ pathname: '/details', params: { q } });
+      router.push({ pathname: wide ? '/search' : '/details', params: wordParams(q, dictionary) });
     },
-    [router, wide],
+    [router, wide, selected],
   );
 }

@@ -4,12 +4,15 @@
   "framework": null,
   "functions": {
     "api/lookup.ts": {
-      "includeFiles": "assets/dictionary/wordy-en.db",
+      "includeFiles": "assets/dictionary/*.db",
       "memory": 1024,
       "maxDuration": 10
     }
   },
   "rewrites": [
-    { "source": "/((?!api/).*)", "destination": "/" }
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/"
+    }
   ]
 }

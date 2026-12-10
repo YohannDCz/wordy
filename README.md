@@ -5,7 +5,8 @@ A word morphology explorer built with React Native and Expo SDK 58. Discover wor
 ## Features
 
 - **Word Families** — explore derived forms, compound words, and phrasal verbs for any word
-- **Offline dictionary** — 84,618 English entries from Wiktionary and the CMU Pronouncing Dictionary, in SQLite: bundled with the iOS and Android apps, served to the web by a Vercel function; see [docs/DICTIONARY.md](docs/DICTIONARY.md)
+- **Offline dictionaries** — 84,618 English entries from Wiktionary and the CMU Pronouncing Dictionary, and 155,991 French entries from Wiktionnaire, in SQLite: bundled with the iOS and Android apps, served to the web by a Vercel function; see [docs/DICTIONARY.md](docs/DICTIONARY.md)
+- **Six dictionaries** — English, French, Lexemes (a word's forms), Phonemes (sounds, homophones, rhymes), Acronyms and medical Abbreviations, picked in the sidebar or on the Search tab
 - **Online fallback** — Free Dictionary API and Urban Dictionary when the offline dictionary isn't available, and Urban Dictionary slang everywhere
 - **Responsive web** — from 1024 px, the desktop layout: a sidebar, Nature / Category / Level tag rows, and a results list beside the word
 - **Word page details** — nature and level tags, root & morphology, respelling, letters and syllables, Synonyms / Antonyms / Homonyms filtered by letters or syllables, etymology
@@ -37,13 +38,16 @@ src/
     DesktopWordPage.tsx  # Desktop web: search, tag rows, results list + word article
     Sidebar.tsx          # Desktop web: navigation, dictionaries, related-word filters
     TagFilters.tsx       # Nature / Category / Level tag rows
+    DictionaryEntryArticle.tsx # Lexemes, Phonemes, Acronyms and Abbreviations pages
   hooks/
     use-wide-layout.ts   # true on web windows 1024 px and wider
   constants/
     tokens.ts            # Design tokens (colors, radii, spacing, POS colors)
   data/
     api.ts               # Dictionary + Urban Dictionary APIs, word family discovery
-    dictionary-db.ts     # Lookups in the offline SQLite dictionary
+    dictionary-db.ts     # Lookups in the offline SQLite dictionaries (English, French)
+    dictionaries*.ts     # The six dictionaries; Lexemes, Phonemes and Abbreviations lookups
+    selected-dictionary.tsx # The selected dictionary, remembered between visits
     word-source*.tsx     # Offline dictionary on native, /api/lookup (or the online API) on web
     related-filters.tsx  # Shared letters / syllables filter for related words
     respell.ts           # CMU phonemes -> "un-BRAY-kuh-bul"

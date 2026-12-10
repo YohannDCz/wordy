@@ -4,6 +4,7 @@ import {
   FlatList,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -16,11 +17,13 @@ import { useLocalSearchParams } from 'expo-router';
 
 import { DesktopSearchHeader, DesktopWordPage } from '@/components/DesktopWordPage';
 import ResultsView from '@/components/ResultsView';
-import { TagFilters, matchesTags, taggableOf, type TagSelection } from '@/components/TagFilters';
+import { TagFilters, hasTags, matchesTags, taggableOf, type TagSelection } from '@/components/TagFilters';
 import { WordyColors, WordyRadii, contentContainerStyle } from '@/constants/tokens';
 import type { WordFamilyResult } from '@/data/api';
 import { getRandomWords } from '@/data/api';
-import { useDiscoverWordFamily } from '@/data/word-source';
+import { DICTIONARIES, dictionaryInfo, isWordDictionary, type DictionaryId } from '@/data/dictionaries';
+import { useDictionaryParam, useSelectedDictionary } from '@/data/selected-dictionary';
+import { useBrowseWords, useDictionaryLookup, useDiscoverWordFamily } from '@/data/word-source';
 import { useOpenWord, useWideLayout } from '@/hooks/use-wide-layout';
 
 const PAGE_SIZE = 6;
@@ -130,16 +133,65 @@ function SuggestionCard({
 
 export default function SearchScreen() {
   const wide = useWideLayout();
-  const { q, w } = useLocalSearchParams<{ q?: string; w?: string }>();
+  const { q, w, d } = useLocalSearchParams<{ q?: string; w?: string; d?: string }>();
+  const dictionary = useDictionaryParam(d, !!q);
   // Desktop: a searched word opens the design's results + article view in this tab.
   // Narrow windows (a shared link on a phone, a desktop window made narrower)
   // show the selected word as the stacked word page instead.
-  if (q && wide) return <DesktopWordPage q={q} w={w} />;
-  if (q) return <ResultsView key={w || q} query={w || q} resultsPath="/details" />;
-  return <SuggestionsScreen wide={wide} />;
+  if (q && wide) return <DesktopWordPage q={q} w={w} dictionary={dictionary} />;
+  if (q) {
+    const word = w || q;
+    return <ResultsView key={`${dictionary}:${word}`} query={word} resultsPath="/details" dictionary={dictionary} />;
+  }
+  return <SuggestionsScreen key={dictionary} wide={wide} dictionary={dictionary} />;
 }
 
-function SuggestionsScreen({ wide }: { wide: boolean }) {
+/** Phones: the dictionaries as a row of chips under the search bar (desktop has the sidebar). */
+function DictionaryPicker() {
+  const { dictionary, setDictionary } = useSelectedDictionary();
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.pickerRow}
+      accessibilityLabel="Dictionaries">
+      {DICTIONARIES.map((d) => {
+        const active = d.id === dictionary;
+        return (
+          <Pressable
+            key={d.id}
+            onPress={() => setDictionary(d.id)}
+            accessibilityRole="button"
+            accessibilityLabel={`${d.label} dictionary${d.hint ? `, ${d.hint}` : ''}`}
+            accessibilityState={{ selected: active }}
+            style={[styles.pickerChip, active && styles.pickerChipActive]}>
+            <Text style={[styles.pickerText, active && styles.pickerTextActive]}>{d.label}</Text>
+            {!!d.hint && <Text style={[styles.pickerHint, active && styles.pickerTextActive]}>{d.hint}</Text>}
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/** Lexemes, Phonemes, Acronyms, Abbreviations: words to try, before anything is searched. */
+function Examples({ dictionary, onOpen }: { dictionary: DictionaryId; onOpen: (word: string) => void }) {
+  return (
+    <View style={styles.examples}>
+      {dictionaryInfo(dictionary).examples.map((word) => (
+        <Pressable
+          key={word}
+          onPress={() => onOpen(word)}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.exampleChip, pressed && styles.cardPressed]}>
+          <Text style={styles.exampleText}>{word}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function SuggestionsScreen({ wide, dictionary }: { wide: boolean; dictionary: DictionaryId }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const openWord = useOpenWord();
@@ -149,7 +201,17 @@ function SuggestionsScreen({ wide }: { wide: boolean }) {
   const [cards, setCards] = useState<SuggestionCardData[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const usedWords = useRef<Set<string>>(new Set());
-  const discoverWordFamily = useDiscoverWordFamily();
+  const discoverEnglish = useDiscoverWordFamily();
+  const lookupIn = useDictionaryLookup();
+  const wordPages = isWordDictionary(dictionary);
+  // Suggestion cards: random English words, French examples; the other dictionaries list examples.
+  const discoverWordFamily = useCallback(
+    (word: string): Promise<WordFamilyResult | null> =>
+      dictionary === 'english'
+        ? discoverEnglish(word)
+        : lookupIn(dictionary, word).then((r) => (r && !('kind' in r) ? r : null)),
+    [dictionary, discoverEnglish, lookupIn],
+  );
 
   // Fetch definitions for a batch of words
   const fetchBatch = useCallback((words: string[]) => {
@@ -166,13 +228,13 @@ function SuggestionsScreen({ wide }: { wide: boolean }) {
         setCards((prev) =>
           prev.map((c) => (c.word === word ? { ...c, data, loading: false } : c)),
         );
-      });
+      }, () => setCards((prev) => prev.map((c) => (c.word === word ? { ...c, loading: false } : c))));
     });
   }, [discoverWordFamily]);
 
   // Load a page of unique random words
   const loadMore = useCallback(() => {
-    if (loadingMore) return;
+    if (loadingMore || dictionary !== 'english') return;
     setLoadingMore(true);
 
     // Get random words that haven't been used yet
@@ -191,20 +253,73 @@ function SuggestionsScreen({ wide }: { wide: boolean }) {
       fetchBatch(batch);
     }
     setLoadingMore(false);
-  }, [fetchBatch, loadingMore]);
+  }, [fetchBatch, loadingMore, dictionary]);
 
-  // Initial load
+  // Initial load: random English words, or the French examples.
   useEffect(() => {
-    loadMore();
+    if (dictionary === 'french') fetchBatch(dictionaryInfo('french').examples);
+    else loadMore();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSearch = (word?: string) => {
-    const q = (word ?? query).trim().toLowerCase();
-    if (q.length > 0) openWord(q);
+    const typed = (word ?? query).trim();
+    // Acronyms and abbreviations keep their capitals (BP, not bp).
+    const q = dictionary === 'acronyms' || dictionary === 'medical' ? typed : typed.toLowerCase();
+    if (q.length > 0) openWord(q, dictionary);
   };
 
-  // Cards still loading stay visible; loaded ones must match the selected tags.
-  const visibleCards = cards.filter((c) => !c.data || matchesTags(taggableOf(c.data), tags));
+  // With tags, suggestions are words from the dictionary that carry them: random
+  // words are almost never phrasal verbs or slang, so filtering them left the list empty.
+  const browse = useBrowseWords();
+  const tagKey = JSON.stringify([tags.nature, tags.category, tags.level]);
+  const tagged = wordPages && hasTags(tags);
+  const [tagWords, setTagWords] = useState<{ key: string; words: string[] | null }>({ key: '', words: null });
+  const [tagShown, setTagShown] = useState(PAGE_SIZE * 2);
+  const [tagData, setTagData] = useState<Record<string, WordFamilyResult | null>>({});
+  const requested = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    setTagShown(PAGE_SIZE * 2);
+    if (!tagged) return;
+    let cancelled = false;
+    browse(tags, [], dictionary).then(
+      (words) => !cancelled && setTagWords({ key: tagKey, words: words ? words.map((w) => w.word) : null }),
+      () => !cancelled && setTagWords({ key: tagKey, words: null }),
+    );
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tagKey covers tags
+  }, [tagKey, tagged, browse, dictionary]);
+  const browsing = tagged && tagWords.key !== tagKey;
+  // null: the dictionary can't be browsed (online APIs only), so filter random words.
+  const browsedWords = tagged && !browsing ? tagWords.words : null;
+  const shownTagWords = browsedWords?.slice(0, tagShown);
+  useEffect(() => {
+    for (const word of shownTagWords ?? []) {
+      if (requested.current.has(word)) continue;
+      requested.current.add(word);
+      discoverWordFamily(word).then(
+        (data) => setTagData((prev) => ({ ...prev, [word]: data })),
+        () => requested.current.delete(word),
+      );
+    }
+  }, [shownTagWords?.join('|'), discoverWordFamily]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  let visibleCards: SuggestionCardData[];
+  if (!wordPages) {
+    visibleCards = [];
+  } else if (shownTagWords) {
+    visibleCards = shownTagWords.map((word) => ({ word, data: tagData[word] ?? null, loading: !(word in tagData) }));
+  } else if (browsing) {
+    visibleCards = [];
+  } else {
+    // Cards still loading stay visible; loaded ones must match the selected tags.
+    visibleCards = cards.filter((c) => !c.data || matchesTags(taggableOf(c.data), tags));
+  }
+  const onEndReached = () => {
+    if (browsedWords) setTagShown((n) => Math.min(n + PAGE_SIZE, browsedWords.length));
+    else if (!browsing) loadMore();
+  };
   const columns = wide ? (width >= 1500 ? 3 : 2) : 1;
 
   const renderItem = ({ item }: { item: SuggestionCardData }) => (
@@ -215,10 +330,15 @@ function SuggestionsScreen({ wide }: { wide: boolean }) {
 
   const keyExtractor = useCallback((item: SuggestionCardData) => item.word, []);
 
+  const info = dictionaryInfo(dictionary);
+  const suggestionsLabel = wordPages ? 'SUGGESTIONS' : 'TRY THESE';
+  const examples = !wordPages && <Examples dictionary={dictionary} onOpen={handleSearch} />;
+
   const ListHeader = wide ? (
     <View style={styles.wideHeader}>
-      <DesktopSearchHeader query="" tags={tags} onTagsChange={setTags} />
-      <Text style={styles.sectionLabel}>SUGGESTIONS</Text>
+      <DesktopSearchHeader query="" dictionary={dictionary} tags={tags} onTagsChange={setTags} />
+      <Text style={styles.sectionLabel}>{suggestionsLabel}</Text>
+      {examples}
     </View>
   ) : (
     <View style={styles.header}>
@@ -233,8 +353,9 @@ function SuggestionsScreen({ wide }: { wide: boolean }) {
           value={query}
           onChangeText={setQuery}
           onSubmitEditing={() => handleSearch()}
-          placeholder="Look up a word..."
+          placeholder={info.placeholder}
           placeholderTextColor={WordyColors.neutral[300]}
+          accessibilityLabel={`Look up in the ${info.label} dictionary`}
           style={styles.searchInput}
           autoCapitalize="none"
           autoCorrect={false}
@@ -248,15 +369,18 @@ function SuggestionsScreen({ wide }: { wide: boolean }) {
         )}
       </Pressable>
 
-      <TagFilters value={tags} onChange={setTags} wide={false} />
+      <DictionaryPicker />
 
-      <Text style={styles.sectionLabel}>SUGGESTIONS</Text>
+      {wordPages && <TagFilters value={tags} onChange={setTags} wide={false} />}
+
+      <Text style={styles.sectionLabel}>{suggestionsLabel}</Text>
+      {examples}
     </View>
   );
 
   const ItemSeparator = () => <View style={{ height: 12 }} />;
 
-  const ListFooter = loadingMore ? (
+  const ListFooter = loadingMore || browsing ? (
     <ActivityIndicator
       size="small"
       color={WordyColors.primary[500]}
@@ -275,7 +399,7 @@ function SuggestionsScreen({ wide }: { wide: boolean }) {
       ListHeaderComponent={ListHeader}
       ListFooterComponent={ListFooter}
       ItemSeparatorComponent={ItemSeparator}
-      onEndReached={loadMore}
+      onEndReached={onEndReached}
       onEndReachedThreshold={0.3}
       style={styles.scroll}
       contentContainerStyle={[
@@ -326,6 +450,33 @@ const styles = StyleSheet.create({
     color: WordyColors.neutral[300],
     padding: 4,
   },
+  pickerRow: { gap: 8, paddingRight: 8 },
+  pickerChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: WordyRadii.full,
+    borderWidth: 1.5,
+    borderColor: WordyColors.neutral[200],
+    backgroundColor: WordyColors.white,
+  },
+  pickerChipActive: { borderColor: WordyColors.primary[300], backgroundColor: WordyColors.primary[50] },
+  pickerText: { fontSize: 14, fontWeight: '500', color: WordyColors.neutral[700] },
+  pickerHint: { fontSize: 12, color: WordyColors.neutral[500] },
+  pickerTextActive: { fontWeight: '600', color: WordyColors.primary[700] },
+  examples: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  exampleChip: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    borderRadius: WordyRadii.full,
+    borderWidth: 1,
+    borderColor: WordyColors.neutral[200],
+    backgroundColor: WordyColors.white,
+  },
+  exampleText: { fontSize: 16, fontWeight: '600', color: WordyColors.neutral[900] },
   sectionLabel: {
     fontSize: 11,
     fontWeight: '600',

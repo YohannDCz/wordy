@@ -1,4 +1,4 @@
-# Wordy English dictionary data
+# Wordy dictionary data
 
 `wordy-en-compact.sqlite.br` is the compact offline English dictionary built by
 `scripts/build-dictionary.py --compact`, compressed with Brotli (22 MB). It
@@ -15,6 +15,12 @@ node scripts/prepare-dictionary.js
 The full version (657,062 entries, about 394 MB) is too large for the
 repository; rebuild it with the steps in `docs/DICTIONARY.md`.
 
+`wordy-fr-compact.sqlite.br` is the compact French dictionary built by
+`scripts/build-dictionary-fr.py --compact` from the French Wiktionary (30 MB).
+It holds 155,991 entries, 233,800 definitions in French, 265,416 word
+relations and 443,036 inflected forms, and takes 121 MB once decompressed, to
+`assets/dictionary/wordy-fr.db`.
+
 ## Licences
 
 - Definitions, examples, etymologies, pronunciations, word formation, word
@@ -23,5 +29,8 @@ repository; rebuild it with the steps in `docs/DICTIONARY.md`.
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
   This database is therefore also distributed under CC BY-SA 4.0, and the app
   must credit Wiktionary.
+- The French dictionary comes from [Wiktionnaire](https://fr.wiktionary.org)
+  (via kaikki.org), under the same licence, CC BY-SA 4.0; the app credits it
+  too.
 - Phonemes and syllable counts come from the CMU Pronouncing Dictionary,
   Copyright (C) 1993-2015 Carnegie Mellon University; see `LICENSE-cmudict`.
