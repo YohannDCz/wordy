@@ -1,6 +1,7 @@
 /**
  * Controls for "Filter related words": Letters / Syllables, then a
- * letter-difference range or syllable buttons. The `sidebar` variant follows
+ * letter-difference range (at most N letters to change, add or remove; the
+ * last value lets every word through) or syllable buttons. The `sidebar` variant follows
  * the desktop design (full-width segments, a range slider on web); the
  * `inline` variant sits inside the word page's related-words card.
  */
@@ -20,6 +21,11 @@ const MODES: { mode: FilterMode; label: string }[] = [
   { mode: 'syllables', label: 'Syllables' },
 ];
 
+/** "≤ 4", or "any" at the slider's end. */
+const diffLabel = (n: number) => (n >= MAX_LETTER_DIFF ? 'any' : `≤ ${n}`);
+const diffA11y = (n: number) =>
+  n >= MAX_LETTER_DIFF ? 'any number of letters' : `at most ${n} letter${n === 1 ? '' : 's'}`;
+
 function LetterRange({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   // A real <input type="range"> on web, as in the design.
   return React.createElement('input', {
@@ -27,7 +33,8 @@ function LetterRange({ value, onChange }: { value: number; onChange: (n: number)
     min: 0,
     max: MAX_LETTER_DIFF,
     value,
-    'aria-label': 'Difference in letters',
+    'aria-label': 'Letters of difference',
+    'aria-valuetext': diffA11y(value),
     onChange: (e: { target: { value: string } }) => onChange(Number(e.target.value)),
     style: { width: '100%', margin: 0, accentColor: WordyColors.primary[600], cursor: 'pointer' },
   });
@@ -43,7 +50,9 @@ function LetterStepper({ value, onChange }: { value: number; onChange: (n: numbe
         style={styles.square}>
         <Text style={styles.stepText}>−</Text>
       </Pressable>
-      <Text style={styles.stepValue}>± {value}</Text>
+      <Text style={styles.stepValue} accessibilityLabel={diffA11y(value)}>
+        {diffLabel(value)}
+      </Text>
       <Pressable
         onPress={() => onChange(value + 1)}
         accessibilityRole="button"
@@ -81,14 +90,15 @@ export function RelatedFilterControls({ variant }: { variant: 'sidebar' | 'inlin
         (sidebar && Platform.OS === 'web' ? (
           <View style={styles.rangeBlock}>
             <View style={styles.rangeLabelRow}>
-              <Text style={styles.label}>Difference in letters</Text>
-              <Text style={styles.rangeValue}>± {letterDiff}</Text>
+              <Text style={styles.label}>Letters of difference</Text>
+              <Text style={styles.rangeValue}>{diffLabel(letterDiff)}</Text>
             </View>
             <LetterRange value={letterDiff} onChange={setLetterDiff} />
+            <Text style={styles.hint}>Letters to change, add or remove (accents ignored).</Text>
           </View>
         ) : (
           <View style={styles.row}>
-            <Text style={styles.label}>Difference in letters</Text>
+            <Text style={styles.label}>Letters of difference</Text>
             <LetterStepper value={letterDiff} onChange={setLetterDiff} />
           </View>
         ))}
@@ -120,6 +130,7 @@ export function RelatedFilterControls({ variant }: { variant: 'sidebar' | 'inlin
 
 const styles = StyleSheet.create({
   container: { gap: 12 },
+  hint: { fontSize: 12, lineHeight: 16, color: WordyColors.neutral[500] },
   segment: {
     flexDirection: 'row',
     alignSelf: 'flex-start',

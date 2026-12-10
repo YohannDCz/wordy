@@ -18,11 +18,12 @@
 - `scripts/build-dictionary.py` (builds the database) and `scripts/prepare-dictionary.js` (unpacks it on `npm install`).
 
 ### Changed
+- **Letters of difference** now counts the letters that differ between a related word and the looked-up word: the letters to change, add or remove to turn one into the other (edit distance), on letters only and ignoring accents (night → light = 1, beau → joli = 4). It used to compare lengths only, so "joli" counted as 0 letters from "beau". The filter keeps words at most N letters away; the slider goes from 0 to 12, 6 by default, and its last value ("any") lets every word through. Related words are listed closest first and show "6 letters (4 diff.)", and the Synonyms / Antonyms tabs show how many words pass the filter ("4/15").
 - The sidebar's dictionaries are selectable (they were labels only); the Home tab suggests words from the selected dictionary.
 - Desktop word page: the results list beside the article is the searched word, then its synonyms, antonyms and homonyms (the words of the article's tabs), grouped, filtered by the tag rows and by the sidebar's letter / syllable filter. The article puts the etymology before "Definitions & examples", which lists every definition with its example; the word family stays at the bottom.
 - Search tab: with a tag selected, the suggestions are dictionary words carrying it (e.g. phrasal verbs), instead of random words that rarely matched and left the list empty.
 - Homonyms show as chips with a short definition ("brake (noun) a device used to slow or…"), like synonyms and antonyms.
-- Desktop word page closer to the design: the related-word filter is Letters or Syllables (within ±2 letters by default, no "All"), the sidebar lists the dictionaries without "soon", the article's sections are spaced without rules, and Root & morphology explains the affixes in a sentence ("The prefix un- reverses the meaning; the suffix -able turns the verb into an adjective").
+- Desktop word page closer to the design: the related-word filter is Letters or Syllables (no "All"), the sidebar lists the dictionaries without "soon", the article's sections are spaced without rules, and Root & morphology explains the affixes in a sentence ("The prefix un- reverses the meaning; the suffix -able turns the verb into an adjective").
 - The related-word filters (letters or syllables) now apply to every word, not just the word on screen.
 - The play button shows on the web only, where pronunciation audio plays; it did nothing on iOS and Android.
 - "Try these words" on the Home tab is darker, so it is easier to read.

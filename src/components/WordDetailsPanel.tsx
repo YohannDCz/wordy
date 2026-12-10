@@ -10,7 +10,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { WordyColors, WordyRadii } from '@/constants/tokens';
 import type { RelatedWord, WordDetails } from '@/data/api';
-import { matchesRelatedFilters, useRelatedFilters } from '@/data/related-filters';
+import { byLetterDifference, letterDifference, matchesRelatedFilters, useRelatedFilters } from '@/data/related-filters';
 import { useWideLayout } from '@/hooks/use-wide-layout';
 import { RelatedFilterControls } from './RelatedFilterControls';
 import { describeMorphology } from '@/data/morphology-gloss';
@@ -132,12 +132,15 @@ export function MorphologyCard({
 type RelatedTab = 'synonyms' | 'antonyms' | 'homonyms';
 const COLLAPSED_COUNT = 12;
 
-export function relatedMeta(word: RelatedWord, baseLetters: number): string {
-  const diff = word.letters - baseLetters;
-  const signed = diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : '±0';
+/** "6 letters (4 diff.) · 2 syl.": the length, and how many letters differ from the looked-up word. */
+export function relatedMeta(word: RelatedWord, baseWord: string): string {
+  const diff = letterDifference(word.word, baseWord);
   const syllables = word.syllables ? ` · ${word.syllables} syl.` : '';
-  return `${plural(word.letters, 'letter')} (${signed})${syllables}`;
+  return `${plural(word.letters, 'letter')} (${diff} diff.)${syllables}`;
 }
+
+/** "4/15" when the filter hides some words, else "15". */
+const countLabel = (shown: number, total: number) => (shown < total ? `${shown}/${total}` : `${total}`);
 
 const SHORT_GLOSS_WORDS = 6;
 
@@ -176,10 +179,13 @@ export function RelatedWordsCard({
 
   if (!firstWithWords) return null;
 
+  // Synonyms and antonyms follow the letters / syllables filter; homonyms are all shown.
+  const matchingOf = (t: RelatedTab) =>
+    t === 'homonyms'
+      ? lists[t]
+      : byLetterDifference(lists[t].filter((w) => matchesRelatedFilters(w, query, filters)), query);
   const filterable = tab !== 'homonyms';
-  const matching = filterable
-    ? lists[tab].filter((w) => matchesRelatedFilters(w, details.letters, filters))
-    : lists[tab];
+  const matching = matchingOf(tab);
   const words = expanded ? matching : matching.slice(0, COLLAPSED_COUNT);
 
   return (
@@ -195,7 +201,7 @@ export function RelatedWordsCard({
               accessibilityState={{ selected: active }}
               style={[styles.tab, active && styles.tabActive]}>
               <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                {capitalize(t)} · {lists[t].length}
+                {capitalize(t)} · {countLabel(matchingOf(t).length, lists[t].length)}
               </Text>
             </Pressable>
           );
@@ -228,7 +234,7 @@ export function RelatedWordsCard({
           : words.map((w) => (
               <Pressable key={w.word} onPress={() => onGoToWord(w.word)} style={styles.related}>
                 <Text style={styles.relatedWord}>{w.word}</Text>
-                <Text style={styles.relatedMeta}>{relatedMeta(w, details.letters)}</Text>
+                <Text style={styles.relatedMeta}>{relatedMeta(w, query)}</Text>
               </Pressable>
             ))}
       </View>

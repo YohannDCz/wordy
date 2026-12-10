@@ -22,7 +22,7 @@ import { WordyColors, WordyRadii } from '@/constants/tokens';
 import type { RelatedWord, WordFamilyResult } from '@/data/api';
 import { dictionaryInfo, isWordDictionary, type DictionaryId } from '@/data/dictionaries';
 import { wordParams } from '@/data/selected-dictionary';
-import { matchesRelatedFilters, useRelatedFilters, type RelatedFilters } from '@/data/related-filters';
+import { byLetterDifference, matchesRelatedFilters, useRelatedFilters, type RelatedFilters } from '@/data/related-filters';
 import { FlatCards } from './Card';
 import { DictionaryEntryArticle, DictionaryUnavailable, useDictionaryEntry } from './DictionaryEntryArticle';
 import { WordArticle, WordSkeleton, useWordResult } from './ResultsView';
@@ -98,9 +98,10 @@ function resultsOf(
     return { self, sections: family.length > 0 ? [{ group: 'family', items: family }] : [] };
   }
   const lettersAndSyllables = (list: RelatedWord[]) =>
-    list
-      .filter((w) => matchesRelatedFilters(w, details.letters, filters))
-      .map((w) => relatedItem(w, relatedMeta(w, details.letters)));
+    byLetterDifference(
+      list.filter((w) => matchesRelatedFilters(w, data.query, filters)),
+      data.query,
+    ).map((w) => relatedItem(w, relatedMeta(w, data.query)));
   const homonyms = details.homonyms.map((w) =>
     relatedItem(w, [w.pos?.toLowerCase(), lengthMeta(w.letters, w.syllables)].filter(Boolean).join(' · ')),
   );
