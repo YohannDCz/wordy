@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 
@@ -8,10 +8,22 @@ import { useSelectedDictionary, wordParams } from '@/data/selected-dictionary';
 /** From this width, the web app uses the desktop design: sidebar, results list beside the word. */
 export const WIDE_BREAKPOINT = 1024;
 
+const subscribeToNothing = () => () => {};
+
+/**
+ * False while the browser takes over the HTML made at build time, true right
+ * after. That HTML does not know the window's width, so the first render must
+ * not use it either, or React reports a mismatch and draws the page again.
+ */
+function useHydrated(): boolean {
+  return useSyncExternalStore(subscribeToNothing, () => true, () => false);
+}
+
 /** True on web windows at least WIDE_BREAKPOINT wide. Phones and tablets keep the bottom tabs. */
 export function useWideLayout(): boolean {
   const { width } = useWindowDimensions();
-  return Platform.OS === 'web' && width >= WIDE_BREAKPOINT;
+  const hydrated = useHydrated();
+  return Platform.OS === 'web' && hydrated && width >= WIDE_BREAKPOINT;
 }
 
 /**
