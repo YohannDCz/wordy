@@ -26,6 +26,7 @@ import type {
 import { dictionaryInfo, isWordDictionary } from '@/data/dictionaries';
 import { useDictionaryLookup } from '@/data/word-source';
 import { useWideLayout } from '@/hooks/use-wide-layout';
+import { hoverStyle } from '@/lib/hover-style';
 import { Chip } from './WordDetailsPanel';
 
 export type OpenWord = (word: string, dictionary: DictionaryId) => void;
@@ -91,7 +92,7 @@ function WordChip({ word, meta, onPress }: { word: string; meta?: string; onPres
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      style={({ hovered }: { hovered?: boolean }) => [styles.chip, hovered && onPress && styles.chipHover]}>
+      style={hoverStyle((hovered) => [styles.chip, hovered && onPress && styles.chipHover])}>
       <Text style={styles.chipWord}>{word}</Text>
       {meta ? <Text style={styles.chipMeta}>{meta}</Text> : null}
     </Pressable>

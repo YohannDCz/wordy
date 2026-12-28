@@ -10,6 +10,7 @@ import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
 import { WordyColors, WordyRadii } from '@/constants/tokens';
 import { DICTIONARIES, type DictionaryId } from '@/data/dictionaries';
 import { useSelectedDictionary, wordParams } from '@/data/selected-dictionary';
+import { hoverStyle } from '@/lib/hover-style';
 import { RelatedFilterControls } from './RelatedFilterControls';
 
 const NAV = [
@@ -56,10 +57,10 @@ export function Sidebar() {
               onPress={() => router.navigate(item.href)}
               accessibilityRole="link"
               accessibilityState={{ selected: active }}
-              style={({ hovered }: { hovered?: boolean }) => [
+              style={hoverStyle((hovered) => [
                 styles.navItem,
                 active ? styles.navItemActive : hovered && styles.navItemHover,
-              ]}>
+              ])}>
               <Ionicons
                 name={active ? item.activeIcon : item.icon}
                 size={20}
@@ -84,11 +85,11 @@ export function Sidebar() {
               accessibilityRole="button"
               accessibilityLabel={`${d.label} dictionary${d.hint ? `, ${d.hint}` : ''}`}
               accessibilityState={{ selected: active }}
-              style={({ hovered }: { hovered?: boolean }) => [
+              style={hoverStyle((hovered) => [
                 styles.navItem,
                 styles.dictItem,
                 active ? styles.navItemActive : hovered && styles.navItemHover,
-              ]}>
+              ])}>
               <Text numberOfLines={1} style={[styles.navText, styles.dictLabel, active && styles.navTextActive]}>
                 {d.label}
               </Text>

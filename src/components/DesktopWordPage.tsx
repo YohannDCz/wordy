@@ -23,6 +23,7 @@ import type { RelatedWord, WordFamilyResult } from '@/data/api';
 import { dictionaryInfo, isWordDictionary, type DictionaryId } from '@/data/dictionaries';
 import { wordParams } from '@/data/selected-dictionary';
 import { byLetterDifference, matchesRelatedFilters, useRelatedFilters, type RelatedFilters } from '@/data/related-filters';
+import { hoverStyle } from '@/lib/hover-style';
 import { FlatCards } from './Card';
 import { DictionaryEntryArticle, DictionaryUnavailable, useDictionaryEntry } from './DictionaryEntryArticle';
 import { WordArticle, WordSkeleton, useWordResult } from './ResultsView';
@@ -241,10 +242,10 @@ function DesktopWordResults({ q, w, dictionary }: { q: string; w?: string; dicti
         onPress={() => router.setParams({ w: r.word })}
         accessibilityRole="button"
         accessibilityState={{ selected: active }}
-        style={({ hovered }: { hovered?: boolean }) => [
+        style={hoverStyle((hovered) => [
           styles.result,
           active ? styles.resultActive : hovered && styles.resultHover,
-        ]}>
+        ])}>
         <Text style={[styles.resultWord, active && styles.resultWordActive]} numberOfLines={1}>
           {r.word}
         </Text>
