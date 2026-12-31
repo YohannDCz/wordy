@@ -18,6 +18,38 @@ A word morphology explorer built with React Native and Expo SDK 58. Discover wor
 - **Audio Pronunciation** — listen to word pronunciations when available
 - **Cross-Platform** — runs on iOS, Android, and Web
 
+## Design
+
+The web version, captured on [wordy-mu-ten.vercel.app](https://wordy-mu-ten.vercel.app): home, search and a word page.
+
+<p align="center">
+  <img src="docs/screenshots/responsive.jpg" alt="Wordy on desktop, tablet and phone" width="100%">
+</p>
+
+### Desktop
+
+<p align="center">
+  <img src="docs/screenshots/desktop-1.jpg" alt="Wordy, desktop: Home" width="32%">
+  <img src="docs/screenshots/desktop-2.jpg" alt="Wordy, desktop: Search" width="32%">
+  <img src="docs/screenshots/desktop-3.jpg" alt="Wordy, desktop: Word page" width="32%">
+</p>
+
+### Tablet
+
+<p align="center">
+  <img src="docs/screenshots/tablet-1.jpg" alt="Wordy, tablet: Home" width="24%">
+  <img src="docs/screenshots/tablet-2.jpg" alt="Wordy, tablet: Search" width="24%">
+  <img src="docs/screenshots/tablet-3.jpg" alt="Wordy, tablet: Word page" width="24%">
+</p>
+
+### Mobile
+
+<p align="center">
+  <img src="docs/screenshots/mobile-1.jpg" alt="Wordy, mobile: Home" width="19%">
+  <img src="docs/screenshots/mobile-2.jpg" alt="Wordy, mobile: Search" width="19%">
+  <img src="docs/screenshots/mobile-3.jpg" alt="Wordy, mobile: Word page" width="19%">
+</p>
+
 ## Architecture
 
 ```
